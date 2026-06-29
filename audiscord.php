@@ -3,43 +3,28 @@
  * Audiscord - The Polling Engine (Multi-User)
  * Checks Audiobookshelf for progress updates for multiple users.
  */
+echo "<div style='background: #333; color: #fff; padding: 10px; font-family: monospace; border-bottom: 2px solid #ffcc00;'>";
+echo "AUDISCORD ENGINE | Version: 1.0.4 | " . date('H:i:s');
+echo "</div>";
 
 require_once __DIR__ . '/config.php';
-
-// --- HELPER FUNCTIONS ---
-function make_abs_request($endpoint) {
-    global $abs_url, $api_key;
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $abs_url . $endpoint);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer " . $api_key]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-    $response = curl_exec($ch);
-    curl_close($ch);
-    return json_decode($response, true);
-}
-
-function send_discord_webhook($url, $embed) {
-    $payload = json_encode(["embeds" => [$embed]]);
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_exec($ch);
-    curl_close($ch);
-}
+require_once __DIR__ . '/notify_helper.php';
 
 // 1. Fetch user list ONCE for the whole household
 $users_data = make_abs_request("/api/users");
-if (!$users_data) die("Failed to connect to Audiobookshelf.");
+if (!$users_data)
+    die("Failed to connect to Audiobookshelf.");
 $users_list = isset($users_data['users']) ? $users_data['users'] : $users_data;
 
 // 2. Iterate through each user defined in config.php
 foreach ($users_config as $username => $u_config) {
     $target_user_id = null;
-    foreach ($users_list as $u) { if ($u['username'] === $username) $target_user_id = $u['id']; }
-    if (!$target_user_id) continue;
+    foreach ($users_list as $u) {
+        if ($u['username'] === $username)
+            $target_user_id = $u['id'];
+    }
+    if (!$target_user_id)
+        continue;
 
     $state_file = $u_config['state_file'];
     $state = file_exists($state_file) ? json_decode(file_get_contents($state_file), true) : [];
@@ -50,18 +35,19 @@ foreach ($users_config as $username => $u_config) {
 
     foreach ($progress_data as $item) {
         $book_id = $item['libraryItemId'];
-        $progress = (float)($item['progress'] ?? 0);
+        $progress = (float) ($item['progress'] ?? 0);
         $is_finished = $item['isFinished'] ?? false;
 
         // Trigger 1: Book Started
-if (!isset($state[$book_id]) || (isset($state[$book_id]['status']) && $state[$book_id]['status'] === 'finished')) {
-      if ($progress >= 0.02 && $progress <= 0.90 && !$is_finished) {
+        if (!isset($state[$book_id]) || (isset($state[$book_id]['status']) && $state[$book_id]['status'] === 'finished')) {
+            if ($progress >= 0.02 && $progress <= 0.90 && !$is_finished) {
                 $meta_response = make_abs_request("/api/items/" . $book_id);
-                if (!$meta_response) continue;
+                if (!$meta_response)
+                    continue;
                 $meta = $meta_response['media']['metadata'] ?? [];
-               
+
                 $title = $meta['title'] ?? "Unknown Title";
-                $duration_sec = (float)($item['duration'] ?? ($meta_response['media']['duration'] ?? 0));
+                $duration_sec = (float) ($item['duration'] ?? ($meta_response['media']['duration'] ?? 0));
                 $duration_str = floor($duration_sec / 3600) . "h " . floor(($duration_sec % 3600) / 60) . "m";
                 $start_date = date("d/m/Y");
 
@@ -70,48 +56,49 @@ if (!isset($state[$book_id]) || (isset($state[$book_id]['status']) && $state[$bo
                 $public_cover_url = $web_base_url . "/images/cover_" . $book_id . ".jpg";
                 if (!file_exists($local_cover_path)) {
                     $cover_data = file_get_contents($abs_url . "/api/items/" . $book_id . "/cover", false, stream_context_create(['http' => ['header' => "Authorization: Bearer $api_key"]]));
-                    if ($cover_data) file_put_contents($local_cover_path, $cover_data);
+                    if ($cover_data)
+                        file_put_contents($local_cover_path, $cover_data);
                 }
-               
+
                 // Ensure you have these variables from your meta response:
- $search_string = $title;
-if (!empty($meta['authors'][0]['name'])) {
-    $search_string .= " " . $meta['authors'][0]['name'];
-}
-               
-$series = $meta['series'][0]['name'] ?? "Standalone";
-$narrator = $meta['narrators'][0] ?? "Unknown";
-$url_link = "https://www.audible.co.uk/search?keywords=" . urlencode($search_string);
-$display_name = $u_config['nickname'] ?? ucfirst($username);
+                $search_string = $title;
+                if (!empty($meta['authors'][0]['name'])) {
+                    $search_string .= " " . $meta['authors'][0]['name'];
+                }
 
-$embed = [
-    "title" => "🎧 Book Started: " . $title,
-    "color" => 3447003,
-    "image" => ["url" => $public_cover_url],
-    "fields" => [  
-        ["name" => "User", "value" => $display_name, "inline" => true],
-        ["name" => "Date Started", "value" => $start_date, "inline" => true],
-        ["name" => "", "value" => "", "inline" => false],
-        ["name" => "Author", "value" => ($meta['authors'][0]['name'] ?? "Unknown"), "inline" => true],
-        ["name" => "Narrator", "value" => $narrator, "inline" => true],
-        ["name" => "", "value" => "", "inline" => false],
-        ["name" => "Series", "value" => $series, "inline" => true],
-        ["name" => "Duration", "value" => $duration_str, "inline" => true],
-        ["name" => "", "value" => "[Click Here](" . $url_link . ")", "inline" => false]
-    ]
-];
+                $series = $meta['series'][0]['name'] ?? "Standalone";
+                $narrator = $meta['narrators'][0] ?? "Unknown";
+                $url_link = "https://www.audible.co.uk/search?keywords=" . urlencode($search_string);
+                $display_name = $u_config['nickname'] ?? ucfirst($username);
 
-send_discord_webhook($u_config['webhook'], $embed);
-               
-        $state[$book_id] = [
-            "status" => "started",
-            "title" => $title,
-            "start_date" => date("d/m/Y"),
-            "start_timestamp" => time()
-        ];
-        $changes_made = true;
-    }
-}
+                $embed = [
+                    "title" => "🎧 Book Started: " . $title,
+                    "color" => 3447003,
+                    "image" => ["url" => $public_cover_url],
+                    "fields" => [
+                        ["name" => "User", "value" => $display_name, "inline" => true],
+                        ["name" => "Date Started", "value" => $start_date, "inline" => true],
+                        ["name" => "", "value" => "", "inline" => false],
+                        ["name" => "Author", "value" => ($meta['authors'][0]['name'] ?? "Unknown"), "inline" => true],
+                        ["name" => "Narrator", "value" => $narrator, "inline" => true],
+                        ["name" => "", "value" => "", "inline" => false],
+                        ["name" => "Series", "value" => $series, "inline" => true],
+                        ["name" => "Duration", "value" => $duration_str, "inline" => true],
+                        ["name" => "", "value" => "[Click Here](" . $url_link . ")", "inline" => false]
+                    ]
+                ];
+
+                send_discord_webhook($u_config['webhook'], $embed);
+
+                $state[$book_id] = [
+                    "status" => "started",
+                    "title" => $title,
+                    "start_date" => date("d/m/Y"),
+                    "start_timestamp" => time()
+                ];
+                $changes_made = true;
+            }
+        }
         // Trigger 2: Book Finished
         elseif (isset($state[$book_id]) && $state[$book_id]['status'] === "started" && ($is_finished || $progress >= 0.99)) {
             $start_time = isset($state[$book_id]['start_timestamp']) ? $state[$book_id]['start_timestamp'] : time();
@@ -132,7 +119,7 @@ send_discord_webhook($u_config['webhook'], $embed);
             if ($u_config['notifications_enabled']) {
                 $holding_file = __DIR__ . "/holding_" . $book_id . ".json";
                 file_put_contents($holding_file, json_encode(["embeds" => [$embed]]));
-               
+
                 // Pushcut / NTFY Logic
                 if ($u_config['push_app'] == "pushcut") {
                     $actions = [];
@@ -148,25 +135,29 @@ send_discord_webhook($u_config['webhook'], $embed);
                     $payload = json_encode([
                         "title" => "Book Finished!",
                         "text" => "Tap a rating for: " . $title,
-                        "image" =>$web_base_url . "/images/cover_" . $book_id . ".jpg",
+                        "image" => $web_base_url . "/images/cover_" . $book_id . ".jpg",
                         "actions" => $actions
                     ]);
                     $ch = curl_init($u_config['push_webhook_url']);
                     curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
                     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-                    curl_exec($ch); curl_close($ch);
+                    curl_exec($ch);
                 } else {
                     $ch = curl_init($u_config['push_webhook_url']);
                     curl_setopt($ch, CURLOPT_POSTFIELDS, "Finished: " . $title);
                     curl_setopt($ch, CURLOPT_HTTPHEADER, ["Click: shortcuts://run-shortcut?name=RateBook&input=" . $book_id]);
-                    curl_exec($ch); curl_close($ch);
+                    curl_exec($ch);
                 }
+
             } else {
-                send_discord_webhook($u_config['webhook'], $embed);
+                //send_discord_webhook($u_config['webhook'], $embed);
+                send_discord_notification($u_config['webhook'], $embed, $is_testing);
+                echo "Notification Status: Sent to Discord Webhook. ";
+                echo "(Testing Mode: " . ($is_testing ? 'ON' : 'OFF') . ")<br>";                
+
             }
-           
             $state[$book_id] = [
-                "status" => "waiting_for_rating",
+                "status" => $u_config['notifications_enabled'] ? "waiting_for_rating" : "finished",
                 "title" => $title,
                 "book_id" => $book_id,
                 "start_date" => $state[$book_id]['start_date'],
@@ -174,9 +165,11 @@ send_discord_webhook($u_config['webhook'], $embed);
                 "finished_date" => $finish_date,
                 "finished_timestamp" => time()
             ];
+
             $changes_made = true;
         }
     }
-    if ($changes_made) file_put_contents($state_file, json_encode($state, JSON_PRETTY_PRINT));
+    if ($changes_made)
+        file_put_contents($state_file, json_encode($state, JSON_PRETTY_PRINT));
 }
-?> 
+?>
