@@ -1,0 +1,53 @@
+{
+    "add08dd5-302d-4efd-b04d-965045bf9d22": {
+        "status": "started",
+        "title": "Sufficiently Advanced Magic",
+        "start_date": "22\/06\/2026",
+        "start_timestamp": 1782159688
+    },
+    "2020711f-a7ad-481d-9c0a-eb40342d52b7": {
+        "status": "started",
+        "title": "Dracula [Audible Edition] (Unabridged)",
+        "start_date": "22\/06\/2026",
+        "start_timestamp": 1782159689
+    },
+    "22abadf6-1d6b-4b41-ace9-4f6f3b5c6a34": {
+        "status": "started",
+        "title": "Critical Mass",
+        "start_date": "22\/06\/2026",
+        "start_timestamp": 1782159690
+    },
+    "b2a7e34d-861b-4e44-a293-57695b96376c": {
+        "status": "started",
+        "title": "The Perfect Run",
+        "start_date": "22\/06\/2026",
+        "start_timestamp": 1782159690
+    },
+    "639ca477-2f95-4239-af8d-6627d6917131": {
+        "status": "started",
+        "title": "Children of Memory",
+        "start_date": "22\/06\/2026",
+        "start_timestamp": 1782159691
+    },
+    "31af2668-949f-4f81-8eca-09aec0203119": {
+        "status": "waiting_for_rating",
+        "title": "Mark of the Fool 9",
+        "book_id": "31af2668-949f-4f81-8eca-09aec0203119",
+        "start_date": "22\/06\/2026",
+        "start_timestamp": 1782159691,
+        "finished_date": "23\/06\/2026",
+        "finished_timestamp": 1782245702
+    },
+    "c28d02c5-2693-4ae9-9691-5303c6492e04": {
+        "status": "started",
+        "title": "The Neil Gaiman Reader: Selected Fiction (Unabridged)",
+        "start_date": "22\/06\/2026",
+        "start_timestamp": 1782159692
+    },
+    "93b6075c-47d4-4134-89b1-f28794d102f6": {
+        "status": "started",
+        "title": "Mark of the Fool 10 (Unabridged)",
+        "start_date": "24\/06\/2026",
+        "start_timestamp": 1782323102
+    }
+}
