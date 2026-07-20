@@ -1,6 +1,7 @@
 <?php
 // book_rater.php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/notify_helper.php';
 
 
 // Determine which user's dashboard to show

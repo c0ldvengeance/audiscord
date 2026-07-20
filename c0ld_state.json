@@ -1,14 +1,25 @@
 {
     "6b1df898-5a35-46c7-b216-586311e34d0c": {
-        "status": "started",
+        "status": "finished",
         "title": "Fated Antagonist",
+        "book_id": "6b1df898-5a35-46c7-b216-586311e34d0c",
         "start_date": "12\/06\/2026",
-        "start_timestamp": 1781774504
+        "start_timestamp": 1781774504,
+        "finished_date": "25\/06\/2026",
+        "finished_timestamp": 1782401402,
+        "rating": 10
     },
-    "e02ae853-43f8-446a-865d-d64a0f7bd520": {
+    "f4315b0b-bad6-478e-b15b-a23f0bf198e6": {
         "status": "started",
-        "title": "Ultra-Processed People (Unabridged)",
-        "start_date": "25\/06\/2026",
-        "start_timestamp": 1782389964
+        "title": "Illegal Operation",
+        "start_date": "26\/06\/2026",
+        "start_timestamp": 1782458102
+    },
+    "e787ad3b-4052-4020-8f69-b8a57a0013d9": {
+        "status": "started",
+        "title": "The Warlock Effect (Unabridged)",
+        "book_id": "e787ad3b-4052-4020-8f69-b8a57a0013d9",
+        "start_date": "29\/06\/2026",
+        "start_timestamp": 1782742770
     }
 }

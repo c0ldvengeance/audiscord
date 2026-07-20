@@ -36,9 +36,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "is_testing_override" => ($_POST['test'] === '1' ? true : ($_POST['test'] === '0' ? false : null)),
             "real_webhook" => $_POST['real_webhook'],
             "test_webhook" => $_POST['test_webhook'],
+            "image_style" => $_POST['image_style'], 
             "notifications_enabled" => ($_POST['notifications'] === 'true'),
             "push_app" => $_POST['push_app'],
             "push_webhook_url" => $_POST['push_webhook_url'],
+            "hide_fields" => $_POST['hide_fields'] ?? [],
             "state_file" => "state/" . $new . "_state.json"
         ];
         
@@ -89,10 +91,30 @@ $data = $users[$selected] ?? null;
         <input type="text" name="real_webhook" value="<?= htmlspecialchars($data['real_webhook'] ?? '') ?>" placeholder="Real Discord Webhook">
         <input type="text" name="test_webhook" value="<?= htmlspecialchars($data['test_webhook'] ?? '') ?>" placeholder="Test Discord Webhook">
         <select name="test">
-            <option value="">Discord Testmode - Global Default</option>
+            <option value="">Discord Testmode - Global Default</option> 
             <option value="1" <?= ($data['is_testing_override'] === true) ? 'selected' : '' ?>>User Discord Testmode On</option>
             <option value="0" <?= ($data['is_testing_override'] === false) ? 'selected' : '' ?>>User Discord Testmode Off</option>
         </select>
+        <select name="image_style">
+    <option value="thumbnail" 
+    <?= ($data['image_style'] ?? '') === 'thumbnail' ? 'selected' : '' ?>
+    >Style: Thumbnail</option>
+    <option value="image" 
+    <?= ($data['image_style'] ?? '') === 'image' ? 'selected' : '' ?>
+    >Style: Full Image</option>
+</select>
+<label style="font-weight: bold; margin-top: 10px;">Fields to Hide (Personal Discord):</label>
+<div style="display: flex; flex-direction: column; gap: 5px;">
+    <?php
+    $fields = ['Author', 'Narrator', 'Series', 'Listening Time'];
+    $hidden = $data['hide_fields'] ?? [];
+    foreach ($fields as $field): ?>
+        <label>
+            <input type="checkbox" name="hide_fields[]" value="<?= $field ?>" 
+            <?= in_array($field, $hidden) ? 'checked' : '' ?>> <?= $field ?>
+        </label>
+    <?php endforeach; ?>
+</div>
         <select name="notifications">
             <option value="false" <?= ($data['notifications_enabled'] === false) ? 'selected' : '' ?>>Mobile Notifications Off</option>
             <option value="true" <?= ($data['notifications_enabled'] === true) ? 'selected' : '' ?>>Mobile Notifications On</option>

@@ -2,19 +2,47 @@
 // notify_helper.php
 require_once __DIR__ . '/config.php';
 
-function send_discord_notification($user_webhook, $payload, $user_is_testing) {
+function log_discord_payload($label, $payload) {
+    $log_entry = "\n--- " . date('Y-m-d H:i:s') . " | " . $label . " ---\n";
+    $log_entry .= json_encode($payload, JSON_PRETTY_PRINT) . "\n";
+    file_put_contents(__DIR__ . '/debug_discord.log', $log_entry, FILE_APPEND);
+}
+
+function send_discord_notification($user_webhook, $payload, $user_is_testing, $username) {
     global $community_config;
 
-    // 1. Send to the individual user
-    execute_discord_curl($user_webhook, $payload);
+    $users_file = __DIR__ . '/users.json';
+    $users_data = file_exists($users_file) ? json_decode(file_get_contents($users_file), true) : [];
+    $user_prefs = $users_data[$username] ?? [];
 
-    // 2. Send to Community ONLY if tests are disabled globally AND for this user
+    $personal_payload = $payload;
+        if (!empty($user_prefs['hide_fields'])) {
+            $hidden = $user_prefs['hide_fields'];
+            $personal_payload['fields'] = array_values(array_filter($personal_payload['fields'], function($field) use ($hidden) {
+                return !in_array($field['name'], $hidden);
+            }));
+        }
+
+    // 1. Send to the individual user (Original Payload)
+    log_discord_payload("PERSONAL PAYLOAD for " . $username, $personal_payload);
+    execute_discord_curl($user_webhook, $personal_payload);
+
+    // 2. Prepare Community Payload (with Image -> Thumbnail swap)
+    $community_payload = $payload; // Create a copy so we don't change the original
+    if (isset($community_payload['image'])) {
+        $community_payload['thumbnail'] = $community_payload['image'];
+        unset($community_payload['image']);
+    }
+    
+    // 3. Send to Community (using the modified payload)
     $is_community_test_mode = $community_config['global_test_mode'] || $user_is_testing;
     
     if (!$is_community_test_mode && !empty($community_config['webhook'])) {
-        execute_discord_curl($community_config['webhook'], $payload);
+        log_discord_payload("COMMUNITY PAYLOAD", $community_payload);
+        execute_discord_curl($community_config['webhook'], $community_payload);
     }
 }
+
 
 function execute_discord_curl($webhook, $payload) {
     $json_data = json_encode(["embeds" => [$payload]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -39,13 +67,3 @@ function make_abs_request($endpoint)
     return json_decode($response, true);
 }
 
-function send_discord_webhook($url, $embed)
-{
-    $payload = json_encode(["embeds" => [$embed]]);
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_exec($ch);
-}

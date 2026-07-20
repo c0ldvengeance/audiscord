@@ -1,6 +1,8 @@
 <?php
 // rating_receiver.php - Multi-User Version
+
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/notify_helper.php';
 
 // 1. Get incoming parameters
 $book_id = $_GET['book_id'] ?? null;
@@ -49,32 +51,23 @@ $stars = ($rating >= 11) ? (str_repeat("⭐", 10) . " 🏆") : str_repeat("⭐",
 $user_display_name = $state[$book_id]['display_name'] ?? $user;
 
 $discord_payload['embeds'][0]['fields'] = [
-    // Top row: User and Date
+    // Top row: 
     ["name" => "User", "value" => $user_display_name, "inline" => true],
     ["name" => "Date Finished", "value" => date("d/m/Y"), "inline" => true],
-    
+    ["name" => "Listening Time", "value" => $duration_str, "inline" => true],  
+
     // Break to next row
     ["name" => "", "value" => "", "inline" => false],
     
-    // Bottom row: Time and Rating
-    ["name" => "Listening Time", "value" => $duration_str, "inline" => false],
+    // Bottom row: 
     ["name" => "Rating", "value" => $stars, "inline" => false]
 ];
 
 // 5. Fire the payload to Discord
 $webhook_url = $users_config[$user]['webhook'];
-$ch = curl_init($webhook_url);
-curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-type: application/json']);
-curl_setopt($ch, CURLOPT_POST, 1);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($discord_payload));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$result = curl_exec($ch);
-$http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
+$payload = $discord_payload['embeds'][0]; // Extract the embed from the array
 
-if ($http_code !== 204) {
-    die("Discord Error (Code $http_code): " . $result);
-}
+send_discord_notification($webhook_url, $payload, false, $$user);
 
 // 6. Clean up
 unlink($holding_file);

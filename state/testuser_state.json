@@ -1,10 +1,28 @@
 {
-    "7afd9254-b785-44ce-ab17-91930de036aa": {
-        "status": "started",
-        "title": "Call to Arms",
-        "book_id": "7afd9254-b785-44ce-ab17-91930de036aa",
-        "start_date": "23\/06\/2026",
-        "start_timestamp": 1782220712
-
+    "feeac5e2-0324-43a9-bbdd-cf065c97e80e": {
+        "status": "waiting_for_rating",
+        "title": "Unsouled",
+        "book_id": "feeac5e2-0324-43a9-bbdd-cf065c97e80e",
+        "start_date": "30\/06\/2026",
+        "start_timestamp": 1782807022
+    },
+    "6b1df898-5a35-46c7-b216-586311e34d0c": {
+        "status": "finished",
+        "title": "Fated Antagonist",
+        "book_id": "6b1df898-5a35-46c7-b216-586311e34d0c",
+        "start_date": "30\/06\/2026",
+        "start_timestamp": 1782810732,
+        "finished_date": "30\/06\/2026",
+        "finished_timestamp": 1782810837,
+        "rating": 5
+    },
+    "267eec1a-3e51-4493-9948-34e15affc07e": {
+        "status": "finished",
+        "title": "The Coming of the Third Reich (Unabridged)",
+        "book_id": "267eec1a-3e51-4493-9948-34e15affc07e",
+        "start_date": "30\/06\/2026",
+        "start_timestamp": 1782813845,
+        "finished_date": "30\/06\/2026",
+        "finished_timestamp": 1782814781
     }
 }

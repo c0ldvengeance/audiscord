@@ -1,9 +1,11 @@
 {
     "c0ld": {
         "nickname": "c0ld vengeance",
-        "is_testing_override": true,
+        "is_testing_override": false,
         "real_webhook": "https:\/\/discord.com\/api\/webhooks\/1113068996921675916\/oi3sxPlaoyHvUH1bladmdLNG0emLJ3DV7kvSRfolcKpQi0Lx-Xd77l6uV65Ar1Le7mL9",
         "test_webhook": "https:\/\/discord.com\/api\/webhooks\/1138764887716286515\/dLxQd0BcIwXhuGdYptaHBWv6_tjl1xCy1a82AmVBNlun2J54cVCM_8ZpvJph9HtDGO89",
+        "image_style": "image",
+        "hide_fields": [],
         "notifications_enabled": true,
         "push_app": "pushcut",
         "push_webhook_url": "https:\/\/api.pushcut.io\/hzaVGjQcUviD1Wdp2U4sw\/notifications\/BookFinishedPro",
@@ -14,6 +16,8 @@
         "is_testing_override": true,
         "real_webhook": "realwebhook",
         "test_webhook": "https:\/\/discord.com\/api\/webhooks\/1138764887716286515\/dLxQd0BcIwXhuGdYptaHBWv6_tjl1xCy1a82AmVBNlun2J54cVCM_8ZpvJph9HtDGO89",
+        "image_style": "thumbnail",
+        "hide_fields": [],
         "notifications_enabled": false,
         "push_app": "pushcut",
         "push_webhook_url": "",
@@ -24,6 +28,8 @@
         "is_testing_override": true,
         "real_webhook": "real",
         "test_webhook": "https:\/\/discord.com\/api\/webhooks\/1138764887716286515\/dLxQd0BcIwXhuGdYptaHBWv6_tjl1xCy1a82AmVBNlun2J54cVCM_8ZpvJph9HtDGO89",
+        "image_style": "thumbnail",
+        "hide_fields": [],
         "notifications_enabled": false,
         "push_app": "pushcut",
         "push_webhook_url": "",
@@ -34,9 +40,28 @@
         "is_testing_override": true,
         "real_webhook": "x",
         "test_webhook": "https:\/\/discord.com\/api\/webhooks\/1138764887716286515\/dLxQd0BcIwXhuGdYptaHBWv6_tjl1xCy1a82AmVBNlun2J54cVCM_8ZpvJph9HtDGO89",
+        "image_style": "thumbnail",
+        "hide_fields": [
+            "Author",
+            "Narrator",
+            "Series",
+            "Listening Time"
+        ],
         "notifications_enabled": false,
         "push_app": "pushcut",
         "push_webhook_url": "https:\/\/api.pushcut.io\/hzaVGjQcUviD1Wdp2U4sw\/notifications\/BookFinishedPro",
         "state_file": "state\/testuser_state.json"
+    },
+    "johnmartin": {
+        "nickname": "Demonelite",
+        "is_testing_override": true,
+        "real_webhook": "X",
+        "test_webhook": "https:\/\/discord.com\/api\/webhooks\/1138764887716286515\/dLxQd0BcIwXhuGdYptaHBWv6_tjl1xCy1a82AmVBNlun2J54cVCM_8ZpvJph9HtDGO89",
+        "image_style": "thumbnail",
+        "notifications_enabled": false,
+        "push_app": "pushcut",
+        "push_webhook_url": "",
+        "hide_fields": [],
+        "state_file": "state\/johnmartin_state.json"
     }
 }
