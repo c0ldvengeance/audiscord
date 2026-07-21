@@ -8,7 +8,7 @@ function log_discord_payload($label, $payload) {
     file_put_contents(__DIR__ . '/debug_discord.log', $log_entry, FILE_APPEND);
 }
 
-function send_discord_notification($user_webhook, $payload, $user_is_testing, $username) {
+function send_discord_notification($user_webhook, $payload, $user_is_testing, $username, $community_payload = null) {
     global $community_config;
 
     $users_file = __DIR__ . '/users.json';
@@ -28,7 +28,7 @@ function send_discord_notification($user_webhook, $payload, $user_is_testing, $u
     execute_discord_curl($user_webhook, $personal_payload);
 
     // 2. Prepare Community Payload (with Image -> Thumbnail swap)
-    $community_payload = $payload; // Create a copy so we don't change the original
+    $community_payload = $community_payload ?? $payload; // Use a separate embed when the caller provides one
     if (isset($community_payload['image'])) {
         $community_payload['thumbnail'] = $community_payload['image'];
         unset($community_payload['image']);

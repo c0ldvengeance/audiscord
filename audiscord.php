@@ -188,6 +188,7 @@ foreach ($users_config as $username => $u_config) {
                 "status" => $u_config['notifications_enabled'] ? "waiting_for_rating" : "finished",
                 "title" => $title,
                 "book_id" => $book_id,
+                "display_name" => $display_name,
                 "start_date" => $state[$book_id]['start_date'],
                 "start_timestamp" => $state[$book_id]['start_timestamp'],
                 "finished_date" => $finish_date,
