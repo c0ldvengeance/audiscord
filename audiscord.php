@@ -18,6 +18,9 @@ $users_list = isset($users_data['users']) ? $users_data['users'] : $users_data;
 
 // 2. Iterate through each user defined in config.php
 foreach ($users_config as $username => $u_config) {
+    $user_is_testing = ($u_config['is_testing_override'] !== null)
+        ? $u_config['is_testing_override']
+        : $global_is_testing;
     $target_user_id = null;
     foreach ($users_list as $u) {
         if ($u['username'] === $username)
@@ -91,7 +94,7 @@ foreach ($users_config as $username => $u_config) {
                     ]
                 ];
 
-                send_discord_notification($u_config['webhook'], $embed, $is_testing, $username);
+                send_discord_notification($u_config['webhook'], $embed, $user_is_testing, $username);
                 echo "DEBUG RAW JSON: " . $json_data . "<br>";  
 
                 $state[$book_id] = [
@@ -179,9 +182,9 @@ foreach ($users_config as $username => $u_config) {
 
             } else {
                 //send_discord_webhook($u_config['webhook'], $embed);
-                send_discord_notification($u_config['webhook'], $embed, $is_testing, $username);
+                send_discord_notification($u_config['webhook'], $embed, $user_is_testing, $username);
                 echo "Notification Status: Sent to Discord Webhook. ";
-                echo "(Testing Mode: " . ($is_testing ? 'ON' : 'OFF') . ")<br>";
+                echo "(Testing Mode: " . ($user_is_testing ? 'ON' : 'OFF') . ")<br>";
        
             }
             $state[$book_id] = [
