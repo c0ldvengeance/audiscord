@@ -14,6 +14,9 @@ function send_discord_notification($user_webhook, $payload, $user_is_testing, $u
     $users_file = __DIR__ . '/users.json';
     $users_data = file_exists($users_file) ? json_decode(file_get_contents($users_file), true) : [];
     $user_prefs = $users_data[$username] ?? [];
+    $nickname = isset($user_prefs['nickname']) ? trim((string)$user_prefs['nickname']) : '';
+    $display_name = $nickname !== '' ? $nickname : $username;
+    $display_name = mb_substr($display_name, 0, 80, 'UTF-8');
 
     $personal_payload = $payload;
         if (!empty($user_prefs['hide_fields'])) {
@@ -25,7 +28,7 @@ function send_discord_notification($user_webhook, $payload, $user_is_testing, $u
 
     // 1. Send to the individual user (Original Payload)
     log_discord_payload("PERSONAL PAYLOAD for " . $username, $personal_payload);
-    execute_discord_curl($user_webhook, $personal_payload);
+    execute_discord_curl($user_webhook, $personal_payload, $display_name);
 
     // 2. Prepare Community Payload (with Image -> Thumbnail swap)
     $community_payload = $community_payload ?? $payload; // Use a separate embed when the caller provides one
@@ -39,13 +42,13 @@ function send_discord_notification($user_webhook, $payload, $user_is_testing, $u
     
     if (!$is_community_test_mode && !empty($community_config['webhook'])) {
         log_discord_payload("COMMUNITY PAYLOAD", $community_payload);
-        execute_discord_curl($community_config['webhook'], $community_payload);
+        execute_discord_curl($community_config['webhook'], $community_payload, $display_name);
     }
 }
 
 
-function execute_discord_curl($webhook, $payload) {
-    $json_data = json_encode(["embeds" => [$payload]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+function execute_discord_curl($webhook, $payload, $display_name) {
+    $json_data = json_encode(["username" => $display_name, "embeds" => [$payload]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $ch = curl_init($webhook);
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-type: application/json']);
     curl_setopt($ch, CURLOPT_POST, 1);
