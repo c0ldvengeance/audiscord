@@ -1,5 +1,15 @@
 # Codex Handoff
 
+## 2026-07-21 — Per-message Discord sender nickname
+
+- **Summary:** Added a top-level Discord webhook `username` override using each ABS user’s configured nickname for Personal and Community Started, unrated Finished, and rated Finished messages.
+- **Intended behaviour:** A non-blank nickname is trimmed and limited to 80 Unicode characters; missing or blank nicknames fall back to the ABS username. Webhooks are not renamed, embeds and delivery rules are unchanged, and testing still suppresses Community only.
+- **Files changed:** `notify_helper.php`; this handoff entry updates `docs/CODEX_HANDOFF.md`.
+- **Validation:** PHP lint and `git diff --check` passed. An isolated localhost capture test verified nickname use on both destinations, blank/missing fallback, the 80-character limit, four/five-argument call compatibility, unchanged embeds, and Community suppression. No live notifications were sent.
+- **Branch/commit:** `master` at `6c3e957` before this task; the code change remains uncommitted and this handoff is committed separately.
+- **Known issues:** Live Discord display-name verification remains pending. Previously deferred security, namespacing, concurrency, diagnostic-output, and configuration work remains outstanding.
+- **Recommended next step:** Live-test one message in normal mode and one in testing mode to verify the displayed sender name and Community suppression in Discord.
+
 ## 2026-07-21 — Effective testing mode for polling notifications
 
 - **Summary:** Updated the polling engine so Book Started and unrated Book Finished notifications use the effective per-user testing override, falling back to the global testing setting.
