@@ -9,6 +9,42 @@ echo "</div>";
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/notify_helper.php';
+require_once __DIR__ . '/rating_helper.php';
+
+function send_push_request($url, $body, $headers)
+{
+    $last_status = 0;
+    $last_error = '';
+    for ($attempt = 1; $attempt <= 3; $attempt++) {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        $response = curl_exec($ch);
+        $last_status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $last_error = curl_error($ch);
+        curl_close($ch);
+        if ($response !== false && $last_status >= 200 && $last_status < 300) {
+            return ['success' => true, 'status' => $last_status, 'attempts' => $attempt];
+        }
+        if ($attempt < 3 && ($response === false || $last_status === 429 || $last_status >= 500)) {
+            usleep(250000 * $attempt);
+            continue;
+        }
+        break;
+    }
+    return ['success' => false, 'status' => $last_status, 'error' => $last_error, 'attempts' => $attempt];
+}
+
+$poll_lock = acquire_file_lock(__DIR__ . '/runtime/audiscord-poll', true);
+if ($poll_lock === false) {
+    http_response_code(409);
+    exit('Audiscord is already running.');
+}
+
 
 // 1. Fetch user list ONCE for the whole household
 $users_data = make_abs_request("/api/users");
@@ -30,7 +66,8 @@ foreach ($users_config as $username => $u_config) {
         continue;
 
     $state_file = $u_config['state_file'];
-    $state = file_exists($state_file) ? json_decode(file_get_contents($state_file), true) : [];
+    $state_lock = acquire_file_lock($state_file);
+    $state = read_json_file($state_file);
     $changes_made = false;
 
     $user_profile = make_abs_request("/api/users/" . $target_user_id);
@@ -40,6 +77,21 @@ foreach ($users_config as $username => $u_config) {
         $book_id = $item['libraryItemId'];
         $progress = (float) ($item['progress'] ?? 0);
         $is_finished = $item['isFinished'] ?? false;
+
+        if (($state[$book_id]['status'] ?? '') === 'waiting_for_rating') {
+            $holding_file = rating_holding_file($username, $book_id);
+            $holding_lock = acquire_file_lock($holding_file);
+            try {
+                $pending_holding = load_rating_holding($username, $book_id);
+            } finally {
+                release_file_lock($holding_lock);
+            }
+            if (!is_array($pending_holding) || (int)($pending_holding['expires_at'] ?? 0) < time()) {
+                $state[$book_id]['status'] = 'started';
+                $changes_made = true;
+                append_private_log('application.log', 'RATING LINK REISSUE REQUIRED', ['user' => $username, 'book_id' => $book_id]);
+            }
+        }
 
         // Trigger 1: Book Started
         if (!isset($state[$book_id]) || (isset($state[$book_id]['status']) && $state[$book_id]['status'] === 'finished')) {
@@ -94,16 +146,26 @@ foreach ($users_config as $username => $u_config) {
                     ]
                 ];
 
-                send_discord_notification($u_config['webhook'], $embed, $user_is_testing, $username);
-                echo "DEBUG RAW JSON: " . $json_data . "<br>";  
+                $started_cycle = $state[$book_id]['finished_timestamp'] ?? 'first';
+                $delivery = send_discord_notification(
+                    $u_config['webhook'],
+                    $embed,
+                    $user_is_testing,
+                    $username,
+                    null,
+                    'started:' . $book_id . ':' . $started_cycle
+                );
+                if (!$delivery['success']) {
+                    append_private_log('application.log', 'STARTED DELIVERY FAILED', ['user' => $username, 'book_id' => $book_id]);
+                    continue;
+                }
 
                 $state[$book_id] = [
                     "status" => "started",
-                    "title" => $title,                   
+                    "title" => $title,
                     "author" => $meta['authors'][0]['name'] ?? "Unknown",
                     "series" => $meta['series'][0]['name'] ?? "Standalone",
-                    "duration" => $duration_str ?? "Standalone",                    
-                    "narrator" => $meta['narrators'][0] ?? "Unknown",
+                    "duration" => $duration_str ?? "Standalone",                                        "narrator" => $meta['narrators'][0] ?? "Unknown",
                     "start_date" => date("d/m/Y"),
                     "start_timestamp" => time()
                 ];
@@ -114,10 +176,15 @@ foreach ($users_config as $username => $u_config) {
         elseif (isset($state[$book_id]) && $state[$book_id]['status'] === "started" && ($is_finished || $progress >= 0.99)) {
             $display_name = $u_config['nickname'] ?? ucfirst($username);
             $start_time = isset($state[$book_id]['start_timestamp']) ? $state[$book_id]['start_timestamp'] : time();
-            $days_listening = max(1, ceil((time() - $start_time) / 86400));
-            $url_link = "https://www.audible.co.uk/search?keywords=" . urlencode($search_string);
-            $finish_date = date("d/m/Y");
+            $finish_timestamp = isset($state[$book_id]['finished_timestamp']) ? (int)$state[$book_id]['finished_timestamp'] : time();
+            $days_listening = max(1, ceil(($finish_timestamp - $start_time) / 86400));
+            $finish_date = $state[$book_id]['finished_date'] ?? date("d/m/Y", $finish_timestamp);
             $title = $state[$book_id]['title'];
+            $search_string = $title;
+            if (!empty($state[$book_id]['author'])) {
+                $search_string .= ' ' . $state[$book_id]['author'];
+            }
+            $url_link = "https://www.audible.co.uk/search?keywords=" . urlencode($search_string);
             $public_cover_url = $web_base_url . "/images/cover_" . $book_id . ".jpg";
             $embed = [
                 "title" => "✅ Book Finished: " . $title,
@@ -140,19 +207,23 @@ foreach ($users_config as $username => $u_config) {
                 ]
             ];
 
+            $next_status = null;
             if ($u_config['notifications_enabled']) {
-                $holding_file = __DIR__ . "/holding_" . $book_id . ".json";
-                file_put_contents($holding_file, json_encode(["embeds" => [$embed]]));
+                try {
+                    $holding = create_rating_holding($username, $book_id, $embed);
+                } catch (Throwable $error) {
+                    append_private_log('application.log', 'RATING HOLDING CREATE FAILED', ['user' => $username, 'book_id' => $book_id]);
+                    continue;
+                }
 
-                // Pushcut / NTFY Logic
-                if ($u_config['push_app'] == "pushcut") {
+                if ($u_config['push_app'] === 'pushcut') {
                     $actions = [];
                     for ($i = 1; $i <= 11; $i++) {
                         $label = $i . " Star" . ($i > 1 ? "s" : "") . "\n" . (($i == 11) ? str_repeat("⭐️", 10) . "🏆" : str_repeat("⭐️", $i));
                         $actions[] = [
                             "name" => $label,
                             "type" => "url",
-                            "url" => $web_base_url . "/rating_receiver.php?book_id=" . $book_id . "&rating=" . $i . "&user=" . $username,
+                            "url" => build_rating_url($web_base_url, 'rating_receiver.php', $username, $book_id, $holding['token'], $i),
                             "urlBackgroundOptions" => ["httpMethod" => "GET"]
                         ];
                     }
@@ -161,46 +232,62 @@ foreach ($users_config as $username => $u_config) {
                         "text" => "Tap a rating for: " . $title,
                         "image" => $web_base_url . "/images/cover_" . $book_id . ".jpg",
                         "actions" => $actions
-                    ]);
-
-                    // --- DIAGNOSTIC LOGGING ---
-                    echo "DEBUG: Sending Payload to Pushcut:<br>";
-                    echo "<pre>" . htmlspecialchars($payload) . "</pre><br>";
-                    // --------------------------
-
-                    
-                    $ch = curl_init($u_config['push_webhook_url']);
-                    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-                    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-                    curl_exec($ch);
+                    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                    $push_result = send_push_request(
+                        $u_config['push_webhook_url'],
+                        $payload,
+                        ['Content-Type: application/json']
+                    );
                 } else {
-                    $ch = curl_init($u_config['push_webhook_url']);
-                    curl_setopt($ch, CURLOPT_POSTFIELDS, "Finished: " . $title);
-                    curl_setopt($ch, CURLOPT_HTTPHEADER, ["Click: shortcuts://run-shortcut?name=RateBook&input=" . $book_id]);
-                    curl_exec($ch);
+                    $rating_page_url = build_rating_url($web_base_url, 'book_rater.php', $username, $book_id, $holding['token']);
+                    $push_result = send_push_request(
+                        $u_config['push_webhook_url'],
+                        "Finished: " . $title,
+                        ["Click: " . $rating_page_url]
+                    );
                 }
 
+                if (!$push_result['success']) {
+                    @unlink($holding['path']);
+                    append_private_log('application.log', 'RATING PUSH FAILED', ['user' => $username, 'book_id' => $book_id, 'status' => $push_result['status']]);
+                    continue;
+                }
+                $next_status = 'waiting_for_rating';
             } else {
-                //send_discord_webhook($u_config['webhook'], $embed);
-                send_discord_notification($u_config['webhook'], $embed, $user_is_testing, $username);
+                $delivery = send_discord_notification(
+                    $u_config['webhook'],
+                    $embed,
+                    $user_is_testing,
+                    $username,
+                    null,
+                    'finished:' . $book_id . ':' . ($state[$book_id]['start_timestamp'] ?? 'unknown')
+                );
+                if (!$delivery['success']) {
+                    append_private_log('application.log', 'FINISHED DELIVERY FAILED', ['user' => $username, 'book_id' => $book_id]);
+                    continue;
+                }
+                $next_status = 'finished';
                 echo "Notification Status: Sent to Discord Webhook. ";
                 echo "(Testing Mode: " . ($user_is_testing ? 'ON' : 'OFF') . ")<br>";
-       
             }
-            $state[$book_id] = [
-                "status" => $u_config['notifications_enabled'] ? "waiting_for_rating" : "finished",
+
+            $state[$book_id] = array_merge($state[$book_id], [
+                "status" => $next_status,
                 "title" => $title,
                 "book_id" => $book_id,
                 "display_name" => $display_name,
                 "start_date" => $state[$book_id]['start_date'],
                 "start_timestamp" => $state[$book_id]['start_timestamp'],
                 "finished_date" => $finish_date,
-                "finished_timestamp" => time()
-            ];
+                "finished_timestamp" => $finish_timestamp
+            ]);
             $changes_made = true;
         }
     }
-    if ($changes_made)
-        file_put_contents($state_file, json_encode($state, JSON_PRETTY_PRINT));
+    if ($changes_made) {
+        write_json_file_atomic($state_file, $state);
+    }
+    release_file_lock($state_lock);
 }
+release_file_lock($poll_lock);
 ?>

@@ -1,0 +1,11 @@
+<?php
+
+return [
+    'web_base_url' => 'https://abs-poster.example',
+    'abs_url' => 'https://audiobookshelf.example',
+    'api_key' => 'replace-with-audiobookshelf-api-key',
+    'rating_signing_secret' => 'replace-with-at-least-32-random-characters',
+    'global_is_testing' => true,
+    'community_webhook' => '',
+    'community_global_test_mode' => true,
+];

@@ -1,135 +1,261 @@
 <?php
-$admin_pass = 'password'; // CHANGE THIS!
-if (!isset($_SERVER['PHP_AUTH_PW']) || $_SERVER['PHP_AUTH_PW'] !== $admin_pass) {
-    header('WWW-Authenticate: Basic realm="Restricted"');
-    header('HTTP/1.0 401 Unauthorized');
-    die('Unauthorized');
+
+require_once __DIR__ . '/storage_helper.php';
+
+function management_escape($value)
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-$file = 'users.json';
-$users = json_decode(file_get_contents($file), true) ?? [];
-$message = "";
+function management_credentials()
+{
+    $username = $_SERVER['PHP_AUTH_USER'] ?? null;
+    $password = $_SERVER['PHP_AUTH_PW'] ?? null;
+    $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (($username === null || $password === null) && stripos($authorization, 'Basic ') === 0) {
+        $decoded = base64_decode(substr($authorization, 6), true);
+        if (is_string($decoded) && strpos($decoded, ':') !== false) {
+            [$username, $password] = explode(':', $decoded, 2);
+        }
+    }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    copy($file, $file . '.bak'); 
+    return [(string)$username, (string)$password];
+}
 
-    if (isset($_POST['delete'])) {
-        $target = $_POST['original_username'];
-        if (isset($users[$target])) {
-            unset($users[$target]);
-            file_put_contents($file, json_encode($users, JSON_PRETTY_PRINT));
-            header("Location: " . $_SERVER['PHP_SELF']);
+function management_require_authentication()
+{
+    $password_hash = trim((string)getenv('ABS_POSTER_ADMIN_PASSWORD_HASH'));
+    if ($password_hash === '') {
+        http_response_code(503);
+        exit('Management authentication is not configured.');
+    }
+
+    $expected_username = trim((string)getenv('ABS_POSTER_ADMIN_USERNAME'));
+    if ($expected_username === '') {
+        $expected_username = 'admin';
+    }
+
+    [$username, $password] = management_credentials();
+    $username_valid = hash_equals($expected_username, $username);
+    $password_valid = password_verify($password, $password_hash);
+    if (!$username_valid || !$password_valid) {
+        header('WWW-Authenticate: Basic realm="ABS Poster Management"');
+        http_response_code(401);
+        exit('Unauthorized');    }
+}
+
+function management_validate_url($value, $label, $https_only = false)
+{
+    $value = trim((string)$value);
+    if ($value === '') {
+        return '';
+    }
+    if (filter_var($value, FILTER_VALIDATE_URL) === false) {
+        throw new InvalidArgumentException($label . ' must be a valid URL.');
+    }
+    $scheme = strtolower((string)parse_url($value, PHP_URL_SCHEME));
+    $allowed = $https_only ? ['https'] : ['http', 'https'];
+    if (!in_array($scheme, $allowed, true)) {
+        throw new InvalidArgumentException($label . ' uses an unsupported URL scheme.');
+    }
+    return $value;
+}
+
+function management_validate_username($value)
+{
+    $value = trim((string)$value);
+    if ($value === '' || strlen($value) > 64 || preg_match('/[\x00-\x1F\x7F\\\\\/]/', $value)) {
+        throw new InvalidArgumentException('Username must be 1-64 characters without slashes or control characters.');
+    }
+    return $value;
+}
+
+management_require_authentication();
+
+$secure_cookie = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+session_name('abs_poster_admin');
+session_set_cookie_params([
+    'httponly' => true,
+    'secure' => $secure_cookie,
+    'samesite' => 'Strict',
+]);
+session_start();
+if (empty($_SESSION['authenticated'])) {
+    session_regenerate_id(true);
+    $_SESSION['authenticated'] = true;
+}
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$users_file = file_exists(__DIR__ . '/users.local.json')
+    ? __DIR__ . '/users.local.json'
+    : __DIR__ . '/users.json';
+$users = read_json_file($users_file);
+$message = isset($_GET['msg']) && $_GET['msg'] === 'saved' ? 'User saved successfully.' : '';
+$error_message = '';
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    try {
+        $submitted_token = isset($_POST['csrf_token']) ? (string)$_POST['csrf_token'] : '';
+        if (!hash_equals($_SESSION['csrf_token'], $submitted_token)) {
+            http_response_code(403);
+            throw new RuntimeException('Invalid form token. Refresh the page and try again.');
+        }
+
+        $users_lock = acquire_file_lock($users_file);
+        try {
+            $users = read_json_file($users_file);
+            $original = isset($_POST['original_username']) ? (string)$_POST['original_username'] : '';
+
+            if (isset($_POST['delete'])) {
+                if ($original === '' || !isset($users[$original])) {
+                    throw new InvalidArgumentException('The selected user no longer exists.');
+                }
+                unset($users[$original]);
+                write_json_file_atomic($users_file . '.bak', read_json_file($users_file));
+                write_json_file_atomic($users_file, $users);
+                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                header('Location: manage_users.php');
+                exit;
+            }
+            $username = management_validate_username($_POST['username'] ?? '');
+            if ($original !== '' && !isset($users[$original])) {
+                throw new InvalidArgumentException('The selected user no longer exists.');
+            }
+            if ($original !== '' && $original !== $username && isset($users[$username])) {
+                throw new InvalidArgumentException('A user with that username already exists.');
+            }
+
+            $test_value = isset($_POST['test']) ? (string)$_POST['test'] : '';
+            if (!in_array($test_value, ['', '0', '1'], true)) {
+                throw new InvalidArgumentException('Invalid testing-mode selection.');
+            }
+            $image_style = isset($_POST['image_style']) ? (string)$_POST['image_style'] : '';
+            if (!in_array($image_style, ['thumbnail', 'image'], true)) {
+                throw new InvalidArgumentException('Invalid image style.');
+            }
+            $notifications = isset($_POST['notifications']) ? (string)$_POST['notifications'] : '';
+            if (!in_array($notifications, ['true', 'false'], true)) {
+                throw new InvalidArgumentException('Invalid notification setting.');
+            }
+            $push_app = isset($_POST['push_app']) ? (string)$_POST['push_app'] : '';
+            if (!in_array($push_app, ['pushcut', 'ntfy'], true)) {
+                throw new InvalidArgumentException('Invalid push application.');
+            }
+
+            $allowed_hidden_fields = ['Author', 'Narrator', 'Series', 'Listening Time'];
+            $hide_fields = $_POST['hide_fields'] ?? [];
+            if (!is_array($hide_fields)) {
+                throw new InvalidArgumentException('Invalid hidden-fields selection.');
+            }
+            $hide_fields = array_values(array_intersect($allowed_hidden_fields, array_map('strval', $hide_fields)));
+
+            $existing = $original !== '' ? $users[$original] : [];
+            $state_file = isset($existing['state_file']) && is_string($existing['state_file']) && $existing['state_file'] !== ''
+                ? $existing['state_file']
+                : 'state/user_' . hash('sha256', $username) . '.json';
+
+            $record = [
+                'nickname' => trim((string)($_POST['nickname'] ?? '')),
+                'is_testing_override' => $test_value === '' ? null : $test_value === '1',
+                'real_webhook' => management_validate_url($_POST['real_webhook'] ?? '', 'Personal Discord webhook', true),
+                'test_webhook' => management_validate_url($_POST['test_webhook'] ?? '', 'Test Discord webhook', true),
+                'image_style' => $image_style,
+                'notifications_enabled' => $notifications === 'true',
+                'push_app' => $push_app,
+                'push_webhook_url' => management_validate_url($_POST['push_webhook_url'] ?? '', 'Push notification URL'),
+                'hide_fields' => $hide_fields,
+                'state_file' => $state_file,
+            ];
+
+            if ($original !== '' && $original !== $username) {
+                unset($users[$original]);
+            }
+            $users[$username] = $record;
+            write_json_file_atomic($users_file . '.bak', read_json_file($users_file));
+            write_json_file_atomic($users_file, $users);
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+            header('Location: manage_users.php?user=' . rawurlencode($username) . '&msg=saved');
             exit;
+        } finally {
+            release_file_lock($users_lock);
         }
-    } else {
-        $orig = $_POST['original_username'];
-        $new = $_POST['username'];
-        
-        // Remove old entry if renaming
-        if ($orig !== '' && $orig !== $new && isset($users[$orig])) {
-            unset($users[$orig]);
-        }
-        
-        // Save new entry
-        $users[$new] = [
-            "nickname" => $_POST['nickname'],
-            "is_testing_override" => ($_POST['test'] === '1' ? true : ($_POST['test'] === '0' ? false : null)),
-            "real_webhook" => $_POST['real_webhook'],
-            "test_webhook" => $_POST['test_webhook'],
-            "image_style" => $_POST['image_style'], 
-            "notifications_enabled" => ($_POST['notifications'] === 'true'),
-            "push_app" => $_POST['push_app'],
-            "push_webhook_url" => $_POST['push_webhook_url'],
-            "hide_fields" => $_POST['hide_fields'] ?? [],
-            "state_file" => "state/" . $new . "_state.json"
-        ];
-        
-        file_put_contents($file, json_encode($users, JSON_PRETTY_PRINT));
-        // Redirect to new username to update the form fields
-        header("Location: " . $_SERVER['PHP_SELF'] . "?user=" . urlencode($new) . "&msg=saved");
-        exit;
+    } catch (Throwable $error) {
+        $error_message = $error->getMessage();
+        $users = read_json_file($users_file);
     }
 }
 
-// Check for success message in URL
-if (isset($_GET['msg']) && $_GET['msg'] === 'saved') {
-    $message = "User saved successfully.";
-}
-
-$selected = $_GET['user'] ?? '';
-$data = $users[$selected] ?? null;
+$selected = isset($_GET['user']) && isset($users[(string)$_GET['user']]) ? (string)$_GET['user'] : '';
+$data = $selected !== '' ? $users[$selected] : null;
+$csrf_token = $_SESSION['csrf_token'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage ABS Poster Users</title>
     <style>
         body { font-family: sans-serif; padding: 15px; }
-        .msg { padding: 10px; border-radius: 6px; margin-bottom: 15px; background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-        form { display: flex; flex-direction: column; gap: 10px; max-width: 400px; }
+        .msg, .error { padding: 10px; border-radius: 6px; margin-bottom: 15px; }
+        .msg { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+        form { display: flex; flex-direction: column; gap: 10px; max-width: 480px; }
         input, select, button { padding: 12px; font-size: 16px; border-radius: 6px; border: 1px solid #ccc; }
         button { background: #007bff; color: white; border: none; cursor: pointer; }
+        .delete { background: #dc3545; }
         .nav { margin-bottom: 20px; }
         .nav a { margin-right: 10px; text-decoration: none; color: #007bff; }
+        .checks { display: flex; flex-direction: column; gap: 5px; }
     </style>
 </head>
 <body>
-    <?php if ($message): ?><div class="msg"><?= htmlspecialchars($message) ?></div><?php endif; ?>
+    <?php if ($message !== ''): ?><div class="msg"><?= management_escape($message) ?></div><?php endif; ?>
+    <?php if ($error_message !== ''): ?><div class="error"><?= management_escape($error_message) ?></div><?php endif; ?>
 
     <div class="nav">
-        <?php foreach ($users as $u => $c): ?>
-            <a href="?user=<?= urlencode($u) ?>"><?= $u ?></a>
+        <?php foreach ($users as $configured_username => $unused): ?>
+            <a href="?user=<?= rawurlencode((string)$configured_username) ?>"><?= management_escape($configured_username) ?></a>
         <?php endforeach; ?>
         <a href="?">Clear Form</a>
     </div>
 
     <h2>Add/Update User</h2>
-    <form method="POST">
-        <input type="hidden" name="original_username" value="<?= htmlspecialchars($selected) ?>">
-        <input type="text" name="username" value="<?= htmlspecialchars($selected) ?>" placeholder="ABS Username" required>
-        <input type="text" name="nickname" value="<?= htmlspecialchars($data['nickname'] ?? '') ?>" placeholder="Discord Nickname">
-        <input type="text" name="real_webhook" value="<?= htmlspecialchars($data['real_webhook'] ?? '') ?>" placeholder="Real Discord Webhook">
-        <input type="text" name="test_webhook" value="<?= htmlspecialchars($data['test_webhook'] ?? '') ?>" placeholder="Test Discord Webhook">
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="<?= management_escape($csrf_token) ?>">
+        <input type="hidden" name="original_username" value="<?= management_escape($selected) ?>">
+        <input type="text" name="username" value="<?= management_escape($selected) ?>" placeholder="ABS Username" maxlength="64" required>
+        <input type="text" name="nickname" value="<?= management_escape($data['nickname'] ?? '') ?>" placeholder="Discord Nickname" maxlength="256">
+        <input type="url" name="real_webhook" value="<?= management_escape($data['real_webhook'] ?? '') ?>" placeholder="Personal Discord Webhook">
+        <input type="url" name="test_webhook" value="<?= management_escape($data['test_webhook'] ?? '') ?>" placeholder="Test Discord Webhook">
         <select name="test">
-            <option value="">Discord Testmode - Global Default</option> 
-            <option value="1" <?= ($data['is_testing_override'] === true) ? 'selected' : '' ?>>User Discord Testmode On</option>
-            <option value="0" <?= ($data['is_testing_override'] === false) ? 'selected' : '' ?>>User Discord Testmode Off</option>
+            <option value="">Discord Testmode - Global Default</option>
+            <option value="1" <?= ($data['is_testing_override'] ?? null) === true ? 'selected' : '' ?>>User Discord Testmode On</option>
+            <option value="0" <?= ($data['is_testing_override'] ?? null) === false ? 'selected' : '' ?>>User Discord Testmode Off</option>
         </select>
         <select name="image_style">
-    <option value="thumbnail" 
-    <?= ($data['image_style'] ?? '') === 'thumbnail' ? 'selected' : '' ?>
-    >Style: Thumbnail</option>
-    <option value="image" 
-    <?= ($data['image_style'] ?? '') === 'image' ? 'selected' : '' ?>
-    >Style: Full Image</option>
-</select>
-<label style="font-weight: bold; margin-top: 10px;">Fields to Hide (Personal Discord):</label>
-<div style="display: flex; flex-direction: column; gap: 5px;">
-    <?php
-    $fields = ['Author', 'Narrator', 'Series', 'Listening Time'];
-    $hidden = $data['hide_fields'] ?? [];
-    foreach ($fields as $field): ?>
-        <label>
-            <input type="checkbox" name="hide_fields[]" value="<?= $field ?>" 
-            <?= in_array($field, $hidden) ? 'checked' : '' ?>> <?= $field ?>
-        </label>
-    <?php endforeach; ?>
-</div>
+            <option value="thumbnail" <?= ($data['image_style'] ?? 'thumbnail') === 'thumbnail' ? 'selected' : '' ?>>Style: Thumbnail</option>
+            <option value="image" <?= ($data['image_style'] ?? '') === 'image' ? 'selected' : '' ?>>Style: Full Image</option>
+        </select>
+        <label><strong>Fields to Hide (Personal Discord):</strong></label>
+        <div class="checks">
+            <?php $hidden = is_array($data['hide_fields'] ?? null) ? $data['hide_fields'] : []; ?>
+            <?php foreach (['Author', 'Narrator', 'Series', 'Listening Time'] as $field): ?>
+                <label><input type="checkbox" name="hide_fields[]" value="<?= management_escape($field) ?>" <?= in_array($field, $hidden, true) ? 'checked' : '' ?>> <?= management_escape($field) ?></label>
+            <?php endforeach; ?>
+        </div>
         <select name="notifications">
-            <option value="false" <?= ($data['notifications_enabled'] === false) ? 'selected' : '' ?>>Mobile Notifications Off</option>
-            <option value="true" <?= ($data['notifications_enabled'] === true) ? 'selected' : '' ?>>Mobile Notifications On</option>
+            <option value="false" <?= ($data['notifications_enabled'] ?? false) === false ? 'selected' : '' ?>>Mobile Notifications Off</option>
+            <option value="true" <?= ($data['notifications_enabled'] ?? false) === true ? 'selected' : '' ?>>Mobile Notifications On</option>
         </select>
         <select name="push_app">
-            <option value="pushcut" <?= ($data['push_app'] ?? '') == 'pushcut' ? 'selected' : '' ?>>Pushcut App</option>
-            <option value="ntfy" <?= ($data['push_app'] ?? '') == 'ntfy' ? 'selected' : '' ?>>NTFY App</option>
+            <option value="pushcut" <?= ($data['push_app'] ?? 'pushcut') === 'pushcut' ? 'selected' : '' ?>>Pushcut App</option>
+            <option value="ntfy" <?= ($data['push_app'] ?? '') === 'ntfy' ? 'selected' : '' ?>>NTFY App</option>
         </select>
-        <input type="text" name="push_webhook_url" value="<?= htmlspecialchars($data['push_webhook_url'] ?? '') ?>" placeholder="Push URL">
+        <input type="url" name="push_webhook_url" value="<?= management_escape($data['push_webhook_url'] ?? '') ?>" placeholder="Push URL">
         <button type="submit">Save User</button>
-        <?php if ($selected): ?>
-            <button type="submit" name="delete" style="background:#dc3545;" 
-                onclick="return prompt('Enter Admin Password to confirm deletion:') === '<?= $admin_pass ?>'">
-                Delete Entry
-            </button>
+        <?php if ($selected !== ''): ?>
+            <button type="submit" name="delete" value="1" class="delete" onclick="return confirm('Delete this user configuration?')">Delete Entry</button>
         <?php endif; ?>
     </form>
 </body>

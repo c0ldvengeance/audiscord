@@ -1,5 +1,16 @@
 # Codex Handoff
 
+## 2026-07-21 - Priority security and reliability hardening
+
+- **Summary:** Removed tracked runtime secrets/debug output, protected private web-root files, added signed single-use ratings with user-isolated holding records, made delivery failure-aware with retries/locking/deduplication, and secured user management.
+- **Decisions:** Personal/Community Started, unrated Finished, and rated Finished formatting, hide-fields, testing suppression, and Community-only nickname overrides remain unchanged. Community rated messages still mutate only the held `Book Rating` value; `11/10` remains valid. Missing/expired rating holdings are reissued without changing the original finish timing or stored metadata.
+- **Files changed:** `.gitignore`, `.htaccess`, `audiscord.php`, `book_rater.php`, `config.php`, `config.local.php.example`, `manage_users.php`, `notify_helper.php`, `rating_receiver.php`, `rating_helper.php`, `storage_helper.php`, sanitized `users.json`/backup, cleared legacy debug logs, and this handoff.
+- **Validation:** All project PHP files pass lint and `git diff --check`. Localhost-only integration tests passed for Personal/Community routing, hide-fields, nickname fallback/limit, testing suppression, retries and partial-delivery deduplication, token isolation/expiry/single use, exact rated embed separation including `11/10`, original finish timing/nickname, rating-page isolation/escaping, and management authentication/CSRF/input/output/atomic-write behavior. A tracked-secret and web-root-rule scan passed. No live notifications were sent.
+- **Branch/commit:** `master` at `290e81a` (`fix: use nickname only for Community messages`); all task changes, including this entry, are uncommitted. Nothing was pushed.
+- **Known issues:** Previously committed credentials remain in Git history and must be rotated and history-cleaned. Set `ABS_POSTER_ADMIN_PASSWORD_HASH` (and optionally `ABS_POSTER_ADMIN_USERNAME`) before using management. Non-Apache deployments need equivalent deny rules. Runtime delivery-ledger/log retention and legacy tracked state data still need an explicit retention/migration policy.
+- **Recommended next step:** Rotate all previously committed credentials, configure the management password hash, verify server deny rules, then perform controlled live tests for Started, unrated Finished, and rated Finished in normal and testing modes.
+
+
 ## 2026-07-21 — Community-only Discord sender nickname
 
 - **Summary:** Corrected webhook sender-name overrides so only Community messages use the ABS user nickname; Personal messages now retain the Personal webhook’s configured name.

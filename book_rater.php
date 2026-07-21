@@ -1,100 +1,118 @@
 <?php
-// book_rater.php
+
 require_once __DIR__ . '/config.php';
-require_once __DIR__ . '/notify_helper.php';
+require_once __DIR__ . '/rating_helper.php';
 
-
-// Determine which user's dashboard to show
-$selected_user = $_GET['user'] ?? 'c0ld'; // Default to your own key
-
-// Validate user exists in config
-if (!isset($users_config[$selected_user])) {
-    die("User not found.");
+function rating_page_escape($value)
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-$state_file = $users_config[$selected_user]['state_file'];
-$state = file_exists($state_file) ? json_decode(file_get_contents($state_file), true) : [];
+$user = isset($_GET['user']) ? (string)$_GET['user'] : '';
+$book_id = isset($_GET['book_id']) ? (string)$_GET['book_id'] : '';
+$token = isset($_GET['token']) ? (string)$_GET['token'] : '';
+$holding_lock = null;
+$page_error = '';
+$title = '';
+$cover = '';
+
+try {
+    if ($user === '' || $book_id === '' || $token === '' || !isset($users_config[$user])) {
+        throw new RuntimeException('Invalid rating link.');
+    }
+
+    $holding_file = rating_holding_file($user, $book_id);
+    if (!file_exists($holding_file)) {
+        throw new RuntimeException('This rating link has already been used or is no longer available.');
+    }
+
+    $holding_lock = acquire_file_lock($holding_file);
+    $holding = load_rating_holding($user, $book_id);
+    if (!verify_rating_holding($holding, $user, $book_id, $token)) {
+        throw new RuntimeException('Invalid or expired rating link.');
+    }
+
+    $state = read_json_file($users_config[$user]['state_file']);
+    if (!isset($state[$book_id]) || ($state[$book_id]['status'] ?? '') !== 'waiting_for_rating') {
+        throw new RuntimeException('This book is not waiting for a rating.');
+    }
+
+    $title = $state[$book_id]['title'] ?? 'Unknown Book';
+    $cover = rtrim($web_base_url, '/') . '/images/cover_' . rawurlencode($book_id) . '.jpg';
+} catch (Throwable $error) {
+    http_response_code(400);
+    $page_error = $error->getMessage();
+} finally {
+    release_file_lock($holding_lock);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rate Your Books</title>
+    <title>Rate Your Book</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; background: #f4f4f9; color: #333; }
-        nav { margin-bottom: 20px; padding: 10px; background: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        nav a { margin-right: 15px; text-decoration: none; color: #007bff; font-weight: bold; }
-        .book-card { background: white; padding: 15px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 15px; }
+        .book-card { max-width: 560px; background: white; padding: 15px; border-radius: 12px; margin: 30px auto; box-shadow: 0 2px 8px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 15px; }
         img { border-radius: 8px; width: 80px; height: auto; }
         .info { flex-grow: 1; }
-        h3 { margin: 0 0 10px 0; font-size: 16px; }
+        h2, h3 { margin-top: 0; }
         select, button { padding: 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px; }
         button { background: #007bff; color: white; border: none; cursor: pointer; }
+        .error { max-width: 560px; margin: 30px auto; padding: 15px; background: #fff; border-radius: 8px; color: #842029; }
     </style>
 </head>
 <body>
-
-<nav>
-    <strong>Switch User:</strong> 
-    <?php foreach ($users_config as $username => $cfg): ?>
-        <a href="?user=<?php echo $username; ?>"><?php echo $username; ?></a>
-    <?php endforeach; ?>
-</nav>
-
-<h2>Pending Ratings for <?php echo ucfirst($selected_user); ?></h2>
-
-<?php
-$found = false;
-foreach ($state as $book_id => $data) {
-    if (isset($data['status']) && $data['status'] === 'waiting_for_rating') {
-        $found = true;
-        $title = $data['title'] ?? "Unknown Book";
-        $cover = $web_base_url . "/images/cover_" . $book_id . ".jpg";
-?>
-        <div class="book-card">
-            <img src="<?php echo $cover; ?>" alt="Cover">
-            <div class="info">
-                <h3><?php echo htmlspecialchars($title); ?></h3>
-                <form class="rating-form" onsubmit="submitRating(event)">
-                    <input type="hidden" name="book_id" value="<?php echo $book_id; ?>">
-                    <input type="hidden" name="user" value="<?php echo $selected_user; ?>">
-                    <select name="rating">
-                        <?php for ($i = 1; $i <= 11; $i++): ?>
-                            <option value="<?php echo $i; ?>"><?php echo $i . ($i == 11 ? " 🏆" : " Stars"); ?></option>
-                        <?php endfor; ?>
-                    </select>
-                    <button type="submit">Submit</button>
-                </form>
-                <div class="message" style="display:none; color: green; font-weight: bold;"></div>
-            </div>
+<?php if ($page_error !== ''): ?>
+    <div class="error"><?= rating_page_escape($page_error) ?></div>
+<?php else: ?>
+    <div class="book-card">
+        <img src="<?= rating_page_escape($cover) ?>" alt="Book cover">
+        <div class="info">
+            <h2>Rate Your Book</h2>
+            <h3><?= rating_page_escape($title) ?></h3>
+            <form class="rating-form" onsubmit="submitRating(event)">
+                <input type="hidden" name="book_id" value="<?= rating_page_escape($book_id) ?>">
+                <input type="hidden" name="user" value="<?= rating_page_escape($user) ?>">
+                <input type="hidden" name="token" value="<?= rating_page_escape($token) ?>">
+                <select name="rating">
+                    <?php for ($i = 1; $i <= 11; $i++): ?>
+                        <option value="<?= $i ?>"><?= $i ?><?= $i === 11 ? ' &#127942;' : ' Stars' ?></option>
+                    <?php endfor; ?>
+                </select>
+                <button type="submit">Submit</button>
+            </form>
+            <div class="message" hidden></div>
         </div>
-<?php
-    }
-}
-
-if (!$found) echo "<p>No pending ratings found for this user!</p>";
-?>
-</body>
-</html>
-
+    </div>
+<?php endif; ?>
 <script>
-function submitRating(event) {
+async function submitRating(event) {
     event.preventDefault();
     const form = event.target;
-    const formData = new URLSearchParams(new FormData(form));
+    const message = form.nextElementSibling;
 
-    fetch('rating_receiver.php?' + formData.toString())
-        .then(response => response.text())
-        .then(data => {
-            if (data.trim() === "success") {
-                form.style.display = 'none';
-                const msg = form.nextElementSibling;
-                msg.innerText = "✓ Rated successfully!";
-                msg.style.display = 'block';
-            } else {
-                alert("Something went wrong: " + data);
-            }
-        })
-        .catch(error => alert("Network error!"));
+    try {
+        const params = new URLSearchParams(new FormData(form));
+        const response = await fetch('rating_receiver.php?' + params.toString(), {
+            method: 'GET',
+            credentials: 'same-origin'
+        });
+        const body = await response.text();
+        if (!response.ok || body.trim() !== 'success') {
+            throw new Error(body || 'Rating could not be saved.');
+        }
+        form.hidden = true;
+        message.textContent = 'Rated successfully!';
+        message.style.color = 'green';
+        message.hidden = false;
+    } catch (error) {
+        message.textContent = error.message || 'Network error.';
+        message.style.color = '#842029';
+        message.hidden = false;
+    }
 }
 </script>
+</body>
+</html>

@@ -1,4 +1,12 @@
-﻿images
+images
 .agents/desktop.ini
 docs/desktop.ini
 state/desktop.ini
+config.local.php
+runtime/
+holding_*.json
+*.lock
+*.replace-backup
+.abs-poster-*
+users.local.json
+*.log
