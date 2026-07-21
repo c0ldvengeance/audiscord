@@ -28,7 +28,7 @@ function send_discord_notification($user_webhook, $payload, $user_is_testing, $u
 
     // 1. Send to the individual user (Original Payload)
     log_discord_payload("PERSONAL PAYLOAD for " . $username, $personal_payload);
-    execute_discord_curl($user_webhook, $personal_payload, $display_name);
+    execute_discord_curl($user_webhook, $personal_payload);
 
     // 2. Prepare Community Payload (with Image -> Thumbnail swap)
     $community_payload = $community_payload ?? $payload; // Use a separate embed when the caller provides one
@@ -47,8 +47,12 @@ function send_discord_notification($user_webhook, $payload, $user_is_testing, $u
 }
 
 
-function execute_discord_curl($webhook, $payload, $display_name) {
-    $json_data = json_encode(["username" => $display_name, "embeds" => [$payload]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+function execute_discord_curl($webhook, $payload, $display_name = null) {
+    $request_body = ["embeds" => [$payload]];
+    if ($display_name !== null) {
+        $request_body["username"] = $display_name;
+    }
+    $json_data = json_encode($request_body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $ch = curl_init($webhook);
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-type: application/json']);
     curl_setopt($ch, CURLOPT_POST, 1);
