@@ -1,0 +1,3 @@
+Automatic deployment test.
+
+If this file appears on Hetzner, the GitHub deployment completed successfully.
