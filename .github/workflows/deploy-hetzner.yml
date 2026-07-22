@@ -1,6 +1,9 @@
 name: Deploy ABS Poster to Hetzner
 
 on:
+  push:
+    branches:
+      - master
   workflow_dispatch:
     inputs:
       confirmation:
@@ -23,8 +26,12 @@ jobs:
   deploy:
     name: Validate and deploy
     if: >-
-      inputs.confirmation == 'DEPLOY' &&
-      (github.ref == 'refs/heads/security-hardening' || github.ref == 'refs/heads/master')
+      github.event_name == 'push' ||
+      (
+        github.event_name == 'workflow_dispatch' &&
+        inputs.confirmation == 'DEPLOY' &&
+        (github.ref == 'refs/heads/security-hardening' || github.ref == 'refs/heads/master')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
