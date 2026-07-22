@@ -1,0 +1,120 @@
+name: Deploy ABS Poster to Hetzner
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Select DEPLOY to confirm a live deployment
+        required: true
+        default: CANCEL
+        type: choice
+        options:
+          - CANCEL
+          - DEPLOY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abs-poster-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Validate and deploy
+    if: >-
+      inputs.confirmation == 'DEPLOY' &&
+      (github.ref == 'refs/heads/security-hardening' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+
+      - name: Lint PHP
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './vendor/*' -print0 |
+            xargs -0 -r -n1 php -l
+
+      - name: Build safe deployment package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir deployment
+          git archive --format=tar HEAD | tar -xf - -C deployment
+
+          rm -rf             deployment/.github             deployment/docs             deployment/tests             deployment/scripts             deployment/runtime             deployment/state             deployment/images
+
+          rm -f             deployment/.gitignore             deployment/config.local.php             deployment/config.local.php.example             deployment/environment.local             deployment/environment.example             deployment/users.json             deployment/users.local.json             deployment/users.local.json.example
+
+          find deployment -type f \(             -name '*.env' -o             -name '*.log' -o             -name '*.lock' -o             -name '*.tmp' -o             -name '*.bak' -o             -name '*_state.json' -o             -name 'holding_*.json'           \) -delete
+
+          forbidden="$(
+            find deployment -type f \(               -name 'config.local.php' -o               -name 'users.json' -o               -name 'users.local.json' -o               -name '*.env' -o               -name '*.log' -o               -name '*.lock' -o               -name '*.tmp' -o               -name '*.bak' -o               -name '*_state.json' -o               -name 'holding_*.json'             \) -print
+          )"
+
+          if [ -n "$forbidden" ]; then
+            echo 'Deployment package contains a forbidden private/runtime file.'
+            exit 1
+          fi
+
+          test -f deployment/.htaccess
+          test -f deployment/config.php
+          test -f deployment/audiscord.php
+
+      - name: Install SFTP client
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+
+      - name: Configure trusted Hetzner host key
+        shell: bash
+        env:
+          HETZNER_SFTP_KNOWN_HOSTS: ${{ secrets.HETZNER_SFTP_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$HETZNER_SFTP_KNOWN_HOSTS"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$HETZNER_SFTP_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Upload application files
+        shell: bash
+        env:
+          SFTP_HOST: ${{ secrets.HETZNER_SFTP_HOST }}
+          SFTP_USERNAME: ${{ secrets.HETZNER_SFTP_USERNAME }}
+          SFTP_PASSWORD: ${{ secrets.HETZNER_SFTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SFTP_HOST"
+          test -n "$SFTP_USERNAME"
+          test -n "$SFTP_PASSWORD"
+
+          lftp <<LFTP_COMMANDS
+          set cmd:fail-exit yes
+          set net:max-retries 2
+          set net:timeout 20
+          set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=yes"
+          open -u "$SFTP_USERNAME","$SFTP_PASSWORD" "sftp://$SFTP_HOST:22"
+          mirror --reverse --verbose --only-newer --parallel=2 --no-perms deployment/ /
+          bye
+          LFTP_COMMANDS
+
+      - name: Record deployment
+        shell: bash
+        run: |
+          {
+            echo "### Hetzner deployment complete"
+            echo ""
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Branch: \`$GITHUB_REF_NAME\`"
+            echo "- Remote deletion: disabled"
+            echo "- Private and runtime files: excluded"
+          } >> "$GITHUB_STEP_SUMMARY"
