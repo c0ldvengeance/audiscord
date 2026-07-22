@@ -1,0 +1,19 @@
+{
+    "REPLACE_WITH_AUDIOBOOKSHELF_USERNAME": {
+        "nickname": "REPLACE_WITH_DISPLAY_NAME_OR_LEAVE_BLANK",
+        "is_testing_override": null,
+        "real_webhook": "https://discord.com/api/webhooks/REPLACE/REPLACE",
+        "test_webhook": "https://discord.com/api/webhooks/REPLACE/REPLACE",
+        "image_style": "thumbnail",
+        "notifications_enabled": false,
+        "push_app": "ntfy",
+        "push_webhook_url": "https://push-provider.example.invalid/REPLACE",
+        "hide_fields": [
+            "Author",
+            "Narrator",
+            "Series",
+            "Listening Time"
+        ],
+        "state_file": "state/REPLACE_WITH_UNIQUE_STATE_FILENAME.json"
+    }
+}

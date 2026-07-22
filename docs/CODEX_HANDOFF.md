@@ -1,5 +1,16 @@
 # Codex Handoff
 
+## 2026-07-21 - Safe deployment preparation
+
+- **Summary:** Added placeholder-only global, user, and environment templates; an exact credential migration/rotation/permissions checklist; and a CLI-only configuration validator that never prints configured values. Expanded Git ignores and Apache deny rules, and removed legacy state/log/backup files from Git tracking without deleting their local copies.
+- **Decisions:** `config.local.php` or equivalent environment variables hold global settings; `users.local.json` holds per-user preferences and endpoints; management credentials remain process environment variables. Existing state-file paths must be preserved during migration. Real credentials were not read into templates, changed, deleted, rotated, committed, pushed, or used for notifications.
+- **Files changed:** `.gitignore`, `.htaccess`, `config.local.php.example`, `users.local.json.example`, `environment.example`, `scripts/check_config.php`, `docs/DEPLOYMENT.md`, this handoff, plus staged index-only removals of legacy private state/log/backup files.
+- **Validation:** All PHP files pass lint; user-template JSON parses; staged and unstaged `git diff --check` pass; isolated placeholder-failure and dummy-valid validator tests pass; tracked credential-pattern, Git-index, ignore-rule, web-rule, and local-file-preservation checks pass. No network delivery or live notification was attempted.
+- **Current configuration result:** The secret-safe validator currently reports one missing management password hash and four invalid configured real-webhook entries; it prints no values. The optional management username is unset and therefore defaults to `admin`.
+- **Branch/commit:** `security-hardening` at `c9bfa14` (`fix: secure ratings, delivery and management tools`); task changes are uncommitted, legacy private-file removals are staged, and nothing was pushed.
+- **Known issues:** Previously committed Audiobookshelf/Discord credentials still require rotation and repository-history cleanup. Secret-bearing Pushcut/ntfy endpoints require rotation where applicable. Deployment-host permissions and actual HTTP deny behavior have not yet been verified. Changing the rating secret invalidates pending links.
+- **Recommended next step:** Follow `docs/DEPLOYMENT.md`, rotate exposed credentials, set management authentication and the rating secret, correct the four user webhook entries, run `php scripts/check_config.php` as the PHP service account, verify HTTP denials, then begin a Personal-only controlled test with Community suppressed.
+
 ## 2026-07-21 - Priority security and reliability hardening
 
 - **Summary:** Removed tracked runtime secrets/debug output, protected private web-root files, added signed single-use ratings with user-isolated holding records, made delivery failure-aware with retries/locking/deduplication, and secured user management.

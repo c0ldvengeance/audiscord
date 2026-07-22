@@ -1,11 +1,18 @@
 <?php
 
 return [
-    'web_base_url' => 'https://abs-poster.example',
-    'abs_url' => 'https://audiobookshelf.example',
-    'api_key' => 'replace-with-audiobookshelf-api-key',
-    'rating_signing_secret' => 'replace-with-at-least-32-random-characters',
+    // Public URL where ABS Poster is served. Do not include a trailing slash.
+    'web_base_url' => 'https://abs-poster.example.invalid',
+
+    // Audiobookshelf base URL and a newly issued API token.
+    'abs_url' => 'https://audiobookshelf.example.invalid',
+    'api_key' => 'REPLACE_WITH_NEW_AUDIOBOOKSHELF_API_TOKEN',
+
+    // Generate independently; use at least 32 random bytes (64 hex characters).
+    'rating_signing_secret' => 'REPLACE_WITH_64_HEX_CHARACTERS',    // Global Personal-webhook selection. A per-user override can replace this.
     'global_is_testing' => true,
-    'community_webhook' => '',
-    'community_global_test_mode' => true,
+
+    // Newly issued Community Discord webhook. It may be blank only while all
+    // Community delivery is deliberately suppressed for testing.
+    'community_webhook' => 'https://discord.com/api/webhooks/REPLACE/REPLACE',    'community_global_test_mode' => true,
 ];

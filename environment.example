@@ -1,0 +1,15 @@
+# These values must be set in the PHP/web-server process environment.
+# ABS Poster does not automatically load this file.
+
+ABS_POSTER_ADMIN_USERNAME=admin
+ABS_POSTER_ADMIN_PASSWORD_HASH=REPLACE_WITH_PASSWORD_HASH_OUTPUT
+
+# Any config.local.php setting may instead be supplied through its matching
+# environment variable. Do not use both unless the environment should win.
+ABS_POSTER_WEB_BASE_URL=https://abs-poster.example.invalid
+ABS_POSTER_ABS_URL=https://audiobookshelf.example.invalid
+ABS_POSTER_API_KEY=REPLACE_WITH_NEW_AUDIOBOOKSHELF_API_TOKEN
+ABS_POSTER_RATING_SECRET=REPLACE_WITH_64_HEX_CHARACTERS
+ABS_POSTER_GLOBAL_TESTING=true
+ABS_POSTER_COMMUNITY_WEBHOOK=https://discord.com/api/webhooks/REPLACE/REPLACE
+ABS_POSTER_COMMUNITY_TESTING=true
