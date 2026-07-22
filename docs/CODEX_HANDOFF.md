@@ -1,5 +1,15 @@
 # Codex Handoff
 
+## 2026-07-22 - Protect web polling endpoint
+
+- **Summary:** Added web-only token authentication for `audiscord.php`; missing, incorrect, short, or unconfigured tokens now receive HTTP 403 before configuration bootstrap, Audiobookshelf access, cover downloads, state changes, or notification delivery. CLI polling remains unchanged.
+- **Decisions:** `polling_token` exists only in private `config.local.php`, must be at least 32 characters, has no environment override, and is compared with `hash_equals()`. Examples, tests, logs, and documentation contain placeholders or dummy values only.
+- **Files changed:** `audiscord.php`, `polling_auth.php`, `scripts/check_config.php`, `config.local.php.example`, `docs/DEPLOYMENT.md`, `tests/polling_auth_test.php`, and this handoff.
+- **Validation:** Isolated no-network authorization tests passed for CLI bypass and web missing/short/non-string/incorrect/correct tokens. All 12 project PHP files pass lint; staged `git diff --check` and secret scans pass. The private configuration validator now fails only because `polling_token` has not yet been added, plus the existing optional `management_username` warning. No application URL or external service was contacted.
+- **Branch/commit:** `protect-polling-endpoint`; implementation commit `bc1a26f` (`fix: protect polling endpoint`). Nothing was merged to `master` or deployed, and the scheduler was not changed.
+- **Known issues:** A real polling token must be added privately and the Hetzner scheduled URL must be updated before merging; neither value should be committed or logged.
+- **Recommended next step:** Add the real token to Hetzner `config.local.php`, update the scheduled URL with the same token while the old code still ignores the extra parameter, rerun configuration validation, then merge and allow the `master` deployment workflow to run.
+
 ## 2026-07-22 - Hetzner management authentication compatibility
 
 - **Summary:** Added `management_username` and `management_password_hash` support in private `config.local.php`, while retaining `ABS_POSTER_ADMIN_USERNAME` and `ABS_POSTER_ADMIN_PASSWORD_HASH` as higher-priority environment overrides. Corrected compressed template formatting and the deployment guide's malformed closing code fence.
