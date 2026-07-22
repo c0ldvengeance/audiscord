@@ -136,7 +136,11 @@ if (strlen($rating_secret) < 32 || is_placeholder($rating_secret)) {
     check_error('Rating-token secret must be independent from the Audiobookshelf API token.');
 }
 
-$password_hash = trim((string)getenv('ABS_POSTER_ADMIN_PASSWORD_HASH'));
+$password_hash = trim((string)config_value(
+    'ABS_POSTER_ADMIN_PASSWORD_HASH',
+    $local_config,
+    'management_password_hash'
+));
 if ($password_hash === '' || is_placeholder($password_hash)) {
     check_error('Management password hash is missing or placeholder-valued.');
 } else {
@@ -145,7 +149,12 @@ if ($password_hash === '' || is_placeholder($password_hash)) {
         check_error('Management password hash is not a recognized password_hash() result.');
     }
 }
-if (trim((string)getenv('ABS_POSTER_ADMIN_USERNAME')) === '') {
+$management_username = trim((string)config_value(
+    'ABS_POSTER_ADMIN_USERNAME',
+    $local_config,
+    'management_username'
+));
+if ($management_username === '') {
     check_warning('Management username is not set; the application will use "admin".');
 }
 

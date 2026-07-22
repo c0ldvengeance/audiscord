@@ -17,8 +17,7 @@ Supply these credentials with newly issued or independently generated values:
 - `rating_signing_secret`: a new independent random secret of at least 32 bytes.
 - `community_webhook`: the newly created Community Discord webhook URL. It may be blank only when Community delivery is deliberately suppressed for every user.
 
-The seven global settings may instead be provided as `ABS_POSTER_WEB_BASE_URL`, `ABS_POSTER_ABS_URL`, `ABS_POSTER_API_KEY`, `ABS_POSTER_RATING_SECRET`, `ABS_POSTER_GLOBAL_TESTING`, `ABS_POSTER_COMMUNITY_WEBHOOK`, and `ABS_POSTER_COMMUNITY_TESTING`. Environment variables override `config.local.php`.
-
+The seven application settings may instead be provided as `ABS_POSTER_WEB_BASE_URL`, `ABS_POSTER_ABS_URL`, `ABS_POSTER_API_KEY`, `ABS_POSTER_RATING_SECRET`, `ABS_POSTER_GLOBAL_TESTING`, `ABS_POSTER_COMMUNITY_WEBHOOK`, and `ABS_POSTER_COMMUNITY_TESTING`. Environment variables override `config.local.php`.
 ## 2. Migrate each user
 
 Copy `users.local.json.example` to the untracked `users.local.json`. For every live Audiobookshelf user, copy:
@@ -46,8 +45,9 @@ Choose a new unique management password. Do not reuse the former hardcoded passw
 php -r "echo password_hash(readline('Management password: '), PASSWORD_DEFAULT), PHP_EOL;"
 ```
 
-Set the resulting hash as `ABS_POSTER_ADMIN_PASSWORD_HASH` in the PHP/web-server process environment. Optionally set `ABS_POSTER_ADMIN_USERNAME`; otherwise it defaults to `admin`. ABS Poster does not automatically load `.env` or `environment.example`.
+For Hetzner managed hosting, place the resulting hash in private `config.local.php` as `management_password_hash`. Set `management_username` in the same file; leaving it blank defaults to `admin`.
 
+Alternatively, set `ABS_POSTER_ADMIN_PASSWORD_HASH` and optionally `ABS_POSTER_ADMIN_USERNAME` in the PHP/web-server process environment. Environment variables take priority over `config.local.php`. ABS Poster does not automatically load `.env` or `environment.example`.
 ## 4. Generate the rating secret
 
 Generate 32 random bytes as 64 hexadecimal characters:
@@ -99,8 +99,8 @@ php -l manage_users.php
 git diff --check
 git ls-files 'state/*.json' '*_state.json' '*.log' '*.bak'
 for path in config.local.php users.local.json state/example.json runtime/example.json example.log example.lock; do git check-ignore -q --no-index "$path" || exit 1; done
-git status --short --ignored```
-
+git status --short --ignored
+```
 The configuration check must finish with `Configuration check passed` and must not display secret values. Confirm that `config.local.php`, `users.local.json`, state JSON, logs, backups, locks, and `runtime/` do not appear as tracked or untracked candidates in `git status`.
 
 Before enabling Community delivery, verify with an HTTP client that direct requests for private JSON/config/log files are denied. Begin with both global testing flags enabled, perform controlled Personal-only tests, then explicitly approve Community testing.

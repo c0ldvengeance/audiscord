@@ -1,5 +1,16 @@
 # Codex Handoff
 
+## 2026-07-22 - Hetzner management authentication compatibility
+
+- **Summary:** Added `management_username` and `management_password_hash` support in private `config.local.php`, while retaining `ABS_POSTER_ADMIN_USERNAME` and `ABS_POSTER_ADMIN_PASSWORD_HASH` as higher-priority environment overrides. Corrected compressed template formatting and the deployment guide's malformed closing code fence.
+- **Decisions:** Management defaults to username `admin` only when neither source supplies a non-blank username. A missing hash still fails closed with HTTP 503. No configured username, password, or hash is logged or displayed.
+- **Files changed:** `manage_users.php`, `scripts/check_config.php`, `config.local.php.example`, `docs/DEPLOYMENT.md`, and this handoff.
+- **Validation:** All PHP files pass lint and `git diff --check`; deployment code fences are balanced. Dummy-only isolated tests passed for local-config login, environment override priority, failed-login rejection, validator acceptance of local management settings, and validator rejection of an invalid overriding environment hash. No notifications or network delivery occurred.
+- **Current configuration result:** The secret-safe validator reports a missing management password hash and four invalid configured real-webhook entries; no values are printed. The management username is unset and currently defaults to `admin`.
+- **Branch/commit:** `security-hardening` at `fb99981` (`Harden configuration and deployment security`); task changes are uncommitted and nothing was pushed.
+- **Known issues:** Manual management credentials, webhook corrections/rotation, deployment permissions, HTTP deny verification, and prior credential-history cleanup remain required before a safe test deployment.
+- **Recommended next step:** Add a newly generated management username/hash to private `config.local.php` on Hetzner, correct and rotate the reported webhooks, rerun `php scripts/check_config.php`, then perform the documented Personal-only test with Community suppressed.
+
 ## 2026-07-21 - Safe deployment preparation
 
 - **Summary:** Added placeholder-only global, user, and environment templates; an exact credential migration/rotation/permissions checklist; and a CLI-only configuration validator that never prints configured values. Expanded Git ignores and Apache deny rules, and removed legacy state/log/backup files from Git tracking without deleting their local copies.

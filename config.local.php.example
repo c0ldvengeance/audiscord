@@ -9,10 +9,17 @@ return [
     'api_key' => 'REPLACE_WITH_NEW_AUDIOBOOKSHELF_API_TOKEN',
 
     // Generate independently; use at least 32 random bytes (64 hex characters).
-    'rating_signing_secret' => 'REPLACE_WITH_64_HEX_CHARACTERS',    // Global Personal-webhook selection. A per-user override can replace this.
+    'rating_signing_secret' => 'REPLACE_WITH_64_HEX_CHARACTERS',
+
+    // Management login. Environment variables override these values.
+    'management_username' => 'REPLACE_WITH_MANAGEMENT_USERNAME',
+    'management_password_hash' => 'REPLACE_WITH_PASSWORD_HASH_OUTPUT',
+
+    // Global Personal-webhook selection. A per-user override can replace this.
     'global_is_testing' => true,
 
     // Newly issued Community Discord webhook. It may be blank only while all
     // Community delivery is deliberately suppressed for testing.
-    'community_webhook' => 'https://discord.com/api/webhooks/REPLACE/REPLACE',    'community_global_test_mode' => true,
+    'community_webhook' => 'https://discord.com/api/webhooks/REPLACE/REPLACE',
+    'community_global_test_mode' => true,
 ];

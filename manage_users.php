@@ -21,16 +21,39 @@ function management_credentials()
 
     return [(string)$username, (string)$password];
 }
+function management_local_config()
+{
+    $config_file = __DIR__ . '/config.local.php';
+    if (!file_exists($config_file)) {
+        return [];
+    }
+
+    $config = require $config_file;
+    if (!is_array($config)) {
+        http_response_code(503);
+        exit('Management configuration is invalid.');
+    }
+
+    return $config;
+}
+
 
 function management_require_authentication()
 {
-    $password_hash = trim((string)getenv('ABS_POSTER_ADMIN_PASSWORD_HASH'));
+    $local_config = management_local_config();
+    $environment_password_hash = getenv('ABS_POSTER_ADMIN_PASSWORD_HASH');
+    $password_hash = trim((string)($environment_password_hash !== false
+        ? $environment_password_hash
+        : ($local_config['management_password_hash'] ?? '')));
     if ($password_hash === '') {
         http_response_code(503);
         exit('Management authentication is not configured.');
     }
 
-    $expected_username = trim((string)getenv('ABS_POSTER_ADMIN_USERNAME'));
+    $environment_username = getenv('ABS_POSTER_ADMIN_USERNAME');
+    $expected_username = trim((string)($environment_username !== false
+        ? $environment_username
+        : ($local_config['management_username'] ?? '')));
     if ($expected_username === '') {
         $expected_username = 'admin';
     }
@@ -41,7 +64,8 @@ function management_require_authentication()
     if (!$username_valid || !$password_valid) {
         header('WWW-Authenticate: Basic realm="ABS Poster Management"');
         http_response_code(401);
-        exit('Unauthorized');    }
+        exit('Unauthorized');
+    }
 }
 
 function management_validate_url($value, $label, $https_only = false)
