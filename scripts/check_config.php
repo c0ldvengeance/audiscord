@@ -111,6 +111,9 @@ $web_base_url = (string)config_value('ABS_POSTER_WEB_BASE_URL', $local_config, '
 $abs_url = (string)config_value('ABS_POSTER_ABS_URL', $local_config, 'abs_url');
 $api_key = (string)config_value('ABS_POSTER_API_KEY', $local_config, 'api_key');
 $rating_secret = (string)config_value('ABS_POSTER_RATING_SECRET', $local_config, 'rating_signing_secret');
+$polling_token = isset($local_config['polling_token']) && is_string($local_config['polling_token'])
+    ? $local_config['polling_token']
+    : '';
 $global_testing = config_boolean(
     config_value('ABS_POSTER_GLOBAL_TESTING', $local_config, 'global_is_testing', false),
     'Global testing setting'
@@ -134,6 +137,12 @@ if (strlen($rating_secret) < 32 || is_placeholder($rating_secret)) {
     check_error('Rating-token secret is missing, placeholder-valued, or shorter than 32 characters.');
 } elseif ($api_key !== '' && hash_equals($api_key, $rating_secret)) {
     check_error('Rating-token secret must be independent from the Audiobookshelf API token.');
+}
+if (strlen($polling_token) < 32 || is_placeholder($polling_token)) {
+    check_error('polling_token is missing, placeholder-valued, or shorter than 32 characters.');
+} elseif (($api_key !== '' && hash_equals($api_key, $polling_token))
+    || ($rating_secret !== '' && hash_equals($rating_secret, $polling_token))) {
+    check_error('polling_token must be independent from other application secrets.');
 }
 
 $password_hash = trim((string)config_value(

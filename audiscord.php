@@ -1,4 +1,7 @@
 <?php
+require_once __DIR__ . '/polling_auth.php';
+require_polling_request_authorization();
+
 /**
  * Audiscord - The Polling Engine (Multi-User)
  * Checks Audiobookshelf for progress updates for multiple users.

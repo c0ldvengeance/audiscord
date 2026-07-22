@@ -15,9 +15,13 @@ Supply these credentials with newly issued or independently generated values:
 
 - `api_key`: a newly issued Audiobookshelf API token.
 - `rating_signing_secret`: a new independent random secret of at least 32 bytes.
+- `polling_token`: a new independent random secret of at least 32 characters for web-based polling. It must be stored only in `config.local.php`.
 - `community_webhook`: the newly created Community Discord webhook URL. It may be blank only when Community delivery is deliberately suppressed for every user.
 
 The seven application settings may instead be provided as `ABS_POSTER_WEB_BASE_URL`, `ABS_POSTER_ABS_URL`, `ABS_POSTER_API_KEY`, `ABS_POSTER_RATING_SECRET`, `ABS_POSTER_GLOBAL_TESTING`, `ABS_POSTER_COMMUNITY_WEBHOOK`, and `ABS_POSTER_COMMUNITY_TESTING`. Environment variables override `config.local.php`.
+
+`polling_token` has no environment-variable override. Keep it only in private `config.local.php`.
+
 ## 2. Migrate each user
 
 Copy `users.local.json.example` to the untracked `users.local.json`. For every live Audiobookshelf user, copy:
@@ -58,7 +62,21 @@ php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
 
 Store it only as `rating_signing_secret` in `config.local.php` or as `ABS_POSTER_RATING_SECRET`. Do not reuse the Audiobookshelf token, a webhook token, or the management password. Replacing this secret invalidates every outstanding rating link, so deploy it before generating new pending ratings.
 
-## 5. Rotate previously exposed credentials
+## 5. Protect scheduled web polling
+
+Web requests to `audiscord.php` require the private `polling_token` as a query parameter:
+
+```text
+https://abs-poster.example.invalid/audiscord.php?token=REPLACE_WITH_POLLING_TOKEN_AT_LEAST_32_CHARACTERS
+```
+
+Missing, incorrect, short, or unconfigured tokens receive HTTP 403 before Audiobookshelf, cover, state, or notification work begins. Direct CLI execution with `php audiscord.php` remains available without a query token.
+
+Treat the complete scheduled URL as a secret. Restrict access to scheduler configuration and configure HTTP access logging not to retain query strings where the hosting platform permits it. Do not reuse any other application credential as the polling token.
+
+For a safe upgrade, first add the real token to private `config.local.php`, then update the Hetzner scheduled URL to include the same token, and only then merge/deploy the protected code. The currently deployed unprotected endpoint will ignore the extra query parameter during this transition.
+
+## 6. Rotate previously exposed credentials
 
 The following values must be rotated because earlier commits contained them or files containing them:
 
@@ -70,7 +88,7 @@ The following values must be rotated because earlier commits contained them or f
 
 The newly generated rating secret does not need rotation unless it was exposed. Repository history still contains earlier credentials until it is cleaned; rotation is required even if the current tracked files are sanitized.
 
-## 6. Permissions and web access
+## 7. Permissions and web access
 
 The PHP process needs:
 
@@ -84,7 +102,7 @@ On Unix-like hosts, use the web/PHP service group and restrictive permissions su
 
 These paths must remain untracked and inaccessible over HTTP: `config.local.php`, `users.local.json`, their backups, state JSON, `runtime/`, rating holdings/tokens, delivery ledgers, locks, temporary files, and logs. Apache uses the repository `.htaccess`; Nginx, Caddy, containers, and other servers require equivalent deny rules. The `images/` directory is intentionally public because Discord fetches cover images.
 
-## 7. Validate before any live test
+## 8. Validate before any live test
 
 From the deployment directory, using the same environment and preferably the same service account as PHP:
 

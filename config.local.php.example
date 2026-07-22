@@ -11,6 +11,9 @@ return [
     // Generate independently; use at least 32 random bytes (64 hex characters).
     'rating_signing_secret' => 'REPLACE_WITH_64_HEX_CHARACTERS',
 
+    // Web-only polling secret. Generate independently and use at least 32 characters.
+    'polling_token' => 'REPLACE_WITH_POLLING_TOKEN_AT_LEAST_32_CHARACTERS',
+
     // Management login. Environment variables override these values.
     'management_username' => 'REPLACE_WITH_MANAGEMENT_USERNAME',
     'management_password_hash' => 'REPLACE_WITH_PASSWORD_HASH_OUTPUT',
