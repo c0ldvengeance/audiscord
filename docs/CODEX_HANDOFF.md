@@ -1,5 +1,15 @@
 # Codex Handoff
 
+## 2026-07-23 - Secure manual polling control
+
+- **Summary:** Added an authenticated **Run Manual Check** POST control to `manage_users.php` that invokes the existing polling engine as an internal service, without shell execution, external HTTP self-calls, scheduler changes, or browser-visible polling credentials.
+- **Decisions:** The action uses the existing management authentication, CSRF validation, confirmation prompt, CSRF rotation, post/redirect/get flow, generic status messages, private `polling_token` configuration check, and the existing non-blocking polling lock. The protected web endpoint and direct CLI behavior remain available; no polling token is passed to browser code.
+- **Files changed:** `audiscord.php`, `polling_auth.php`, `manage_users.php`, new `manual_polling_helper.php`, new `tests/manual_polling_test.php`, `docs/DEPLOYMENT.md`, and this handoff.
+- **Validation:** `git diff --check`, staged diff checks, static authentication/CSRF/order/lock/scope/no-shell/no-HTTP assertions, and a category-only credential-exposure scan passed. PHP was unavailable after one bounded lookup, so PHP lint, `tests/manual_polling_test.php`, `tests/polling_auth_test.php`, and `scripts/check_config.php` could not be executed locally. No application URL, private runtime data, external service, cover download, polling run, or notification was triggered.
+- **Branch/commit:** `manual-check-button`; implementation commit `b624bbf` (`feat: add secure manual polling check`). Nothing was merged or deployed, and only the feature branch is intended for push.
+- **Known issues:** Run the unavailable PHP checks in an environment with PHP before merging. The unrelated malformed `refs/heads/desktop.ini` warning remains untouched; the tracked root `desktop.ini` working-tree deletion was safely restored and excluded from commits.
+- **Recommended next step:** Verify PHP lint, isolated manual/polling authorization tests, and configuration validation on a PHP-capable checkout, then review and merge `manual-check-button` into `master` through Fork.
+
 ## 2026-07-22 - Protect web polling endpoint
 
 - **Summary:** Added web-only token authentication for `audiscord.php`; missing, incorrect, short, or unconfigured tokens now receive HTTP 403 before configuration bootstrap, Audiobookshelf access, cover downloads, state changes, or notification delivery. CLI polling remains unchanged.
