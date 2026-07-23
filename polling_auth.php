@@ -27,6 +27,11 @@ function polling_token_from_private_config($config_file)
     return $config['polling_token'];
 }
 
+function polling_private_token_is_configured($config_file)
+{
+    return strlen(polling_token_from_private_config($config_file)) >= POLLING_TOKEN_MIN_LENGTH;
+}
+
 function polling_request_is_authorized($is_cli, $query, $config_file)
 {
     if ($is_cli) {

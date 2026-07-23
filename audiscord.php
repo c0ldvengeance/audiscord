@@ -1,15 +1,16 @@
 <?php
-require_once __DIR__ . '/polling_auth.php';
-require_polling_request_authorization();
+$audiscord_is_entrypoint = isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__;
+
+if ($audiscord_is_entrypoint) {
+    require_once __DIR__ . '/polling_auth.php';
+    require_polling_request_authorization();
+}
 
 /**
  * Audiscord - The Polling Engine (Multi-User)
  * Checks Audiobookshelf for progress updates for multiple users.
  */
-echo "<div style='background: #333; color: #fff; padding: 10px; font-family: monospace; border-bottom: 2px solid #ffcc00;'>";
-echo "AUDISCORD ENGINE | Version: 1.0.4 | " . date('H:i:s');
-echo "</div>";
-
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/notify_helper.php';
 require_once __DIR__ . '/rating_helper.php';
@@ -42,17 +43,23 @@ function send_push_request($url, $body, $headers)
     return ['success' => false, 'status' => $last_status, 'error' => $last_error, 'attempts' => $attempt];
 }
 
-$poll_lock = acquire_file_lock(__DIR__ . '/runtime/audiscord-poll', true);
-if ($poll_lock === false) {
-    http_response_code(409);
-    exit('Audiscord is already running.');
-}
+function run_audiscord_poll()
+{
+    global $users_config, $global_is_testing, $web_base_url, $abs_url, $api_key;
+    $messages = [];
+    $poll_lock = acquire_file_lock(__DIR__ . '/runtime/audiscord-poll', true);
+    if ($poll_lock === false) {
+        return ['status' => 'already_running', 'messages' => []];
+    }
+
+    try {
 
 
 // 1. Fetch user list ONCE for the whole household
 $users_data = make_abs_request("/api/users");
-if (!$users_data)
-    die("Failed to connect to Audiobookshelf.");
+if (!$users_data) {
+    return ['status' => 'failure', 'messages' => []];
+}
 $users_list = isset($users_data['users']) ? $users_data['users'] : $users_data;
 
 // 2. Iterate through each user defined in config.php
@@ -270,8 +277,7 @@ foreach ($users_config as $username => $u_config) {
                     continue;
                 }
                 $next_status = 'finished';
-                echo "Notification Status: Sent to Discord Webhook. ";
-                echo "(Testing Mode: " . ($user_is_testing ? 'ON' : 'OFF') . ")<br>";
+                $messages[] = "Notification Status: Sent to Discord Webhook. (Testing Mode: " . ($user_is_testing ? 'ON' : 'OFF') . ")<br>";
             }
 
             $state[$book_id] = array_merge($state[$book_id], [
@@ -292,5 +298,37 @@ foreach ($users_config as $username => $u_config) {
     }
     release_file_lock($state_lock);
 }
-release_file_lock($poll_lock);
+
+        return [
+            'status' => 'success',
+            'messages' => $messages,
+        ];
+    } finally {
+        release_file_lock($poll_lock);
+    }
+}
+
+if ($audiscord_is_entrypoint) {
+    echo "<div style='background: #333; color: #fff; padding: 10px; font-family: monospace; border-bottom: 2px solid #ffcc00;'>";
+    echo "AUDISCORD ENGINE | Version: 1.0.4 | " . date('H:i:s');
+    echo "</div>";
+
+    try {
+        $poll_result = run_audiscord_poll();
+    } catch (Throwable $error) {
+        $poll_result = ['status' => 'failure', 'messages' => []];
+    }
+
+    if (($poll_result['status'] ?? '') === 'already_running') {
+        http_response_code(409);
+        echo 'Audiscord is already running.';
+    } elseif (($poll_result['status'] ?? '') !== 'success') {
+        http_response_code(502);
+        echo 'Audiscord polling failed.';
+    } else {
+        foreach ($poll_result['messages'] ?? [] as $poll_message) {
+            echo $poll_message;
+        }
+    }
+}
 ?>

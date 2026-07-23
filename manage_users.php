@@ -111,6 +111,10 @@ if (empty($_SESSION['authenticated'])) {
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
+$manual_check_flash = isset($_SESSION['manual_check_flash']) && is_array($_SESSION['manual_check_flash'])
+    ? $_SESSION['manual_check_flash']
+    : null;
+unset($_SESSION['manual_check_flash']);
 $users_file = file_exists(__DIR__ . '/users.local.json')
     ? __DIR__ . '/users.local.json'
     : __DIR__ . '/users.json';
@@ -123,6 +127,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!hash_equals($_SESSION['csrf_token'], $submitted_token)) {
             http_response_code(403);
             throw new RuntimeException('Invalid form token. Refresh the page and try again.');
+        }
+
+        $action = isset($_POST['action']) ? (string)$_POST['action'] : '';
+        if ($action === 'run_manual_check') {
+            try {
+                require_once __DIR__ . '/manual_polling_helper.php';
+                $manual_result = perform_manual_polling_check(__DIR__ . '/config.local.php');
+            } catch (Throwable $error) {
+                $manual_result = ['status' => 'failure'];
+            }
+            if (($manual_result['status'] ?? '') === 'success') {
+                $manual_check_flash = ['type' => 'msg', 'text' => 'Manual check completed successfully.'];
+            } elseif (($manual_result['status'] ?? '') === 'already_running') {
+                $manual_check_flash = ['type' => 'error', 'text' => 'A polling check is already running.'];
+            } else {
+                $manual_check_flash = ['type' => 'error', 'text' => 'Manual check failed.'];
+            }
+            $_SESSION['manual_check_flash'] = $manual_check_flash;
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+            header('Location: manage_users.php');
+            exit;
         }
 
         $users_lock = acquire_file_lock($users_file);
@@ -236,6 +261,9 @@ $csrf_token = $_SESSION['csrf_token'];
 <body>
     <?php if ($message !== ''): ?><div class="msg"><?= management_escape($message) ?></div><?php endif; ?>
     <?php if ($error_message !== ''): ?><div class="error"><?= management_escape($error_message) ?></div><?php endif; ?>
+    <?php if ($manual_check_flash !== null): ?>
+        <div class="<?= ($manual_check_flash['type'] ?? '') === 'msg' ? 'msg' : 'error' ?>"><?= management_escape($manual_check_flash['text'] ?? 'Manual check failed.') ?></div>
+    <?php endif; ?>
 
     <div class="nav">
         <?php foreach ($users as $configured_username => $unused): ?>
@@ -243,6 +271,13 @@ $csrf_token = $_SESSION['csrf_token'];
         <?php endforeach; ?>
         <a href="?">Clear Form</a>
     </div>
+
+    <h2>Polling</h2>
+    <form method="post" onsubmit="return confirm('Run a manual Audiobookshelf check now?');">
+        <input type="hidden" name="csrf_token" value="<?= management_escape($csrf_token) ?>">
+        <input type="hidden" name="action" value="run_manual_check">
+        <button type="submit">Run Manual Check</button>
+    </form>
 
     <h2>Add/Update User</h2>
     <form method="post">

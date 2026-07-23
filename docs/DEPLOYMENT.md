@@ -76,6 +76,8 @@ Treat the complete scheduled URL as a secret. Restrict access to scheduler confi
 
 For a safe upgrade, first add the real token to private `config.local.php`, then update the Hetzner scheduled URL to include the same token, and only then merge/deploy the protected code. The currently deployed unprotected endpoint will ignore the extra query parameter during this transition.
 
+After management authentication, **Run Manual Check** starts the same polling service directly on the server. The control uses POST, CSRF validation, a confirmation prompt, and a post/redirect/get response. It reads only the private server-side polling_token; the token is never placed in page markup, JavaScript, form data, browser URLs, redirects, logs, or browser error details. Manual and scheduled checks share the same polling lock, so an overlapping request reports that a check is already running.
+
 ## 6. Rotate previously exposed credentials
 
 The following values must be rotated because earlier commits contained them or files containing them:
