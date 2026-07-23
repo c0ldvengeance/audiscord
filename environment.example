@@ -3,6 +3,12 @@
 
 ABS_POSTER_ADMIN_USERNAME=admin
 ABS_POSTER_ADMIN_PASSWORD_HASH=REPLACE_WITH_PASSWORD_HASH_OUTPUT
+# Dedicated MariaDB/MySQL account database. Prefer config.local.php on managed hosting.
+ABS_POSTER_DB_HOST=REPLACE_WITH_DATABASE_HOST
+ABS_POSTER_DB_PORT=3306
+ABS_POSTER_DB_NAME=REPLACE_WITH_DATABASE_NAME
+ABS_POSTER_DB_USERNAME=REPLACE_WITH_DATABASE_USERNAME
+ABS_POSTER_DB_PASSWORD=REPLACE_WITH_DATABASE_PASSWORD
 
 # Any config.local.php setting may instead be supplied through its matching
 # environment variable. Do not use both unless the environment should win.

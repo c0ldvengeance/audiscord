@@ -2,7 +2,7 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(?:runtime|state|scripts|\.git)(?:/|$) - [F,L,NC]
+    RewriteRule ^(?:app|runtime|state|scripts|\.git)(?:/|$) - [F,L,NC]
 </IfModule>
 
 <FilesMatch "(^\.|\.(json|log|bak|lock|tmp)$|^config(?:\.local)?\.php$)">

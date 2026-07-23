@@ -16,4 +16,10 @@ The legacy `audiscord.php` endpoint remains temporarily available so existing sc
 
 Authenticated administrators can also use **Run Manual Check** in `manage_users.php`. That action is POST- and CSRF-protected, keeps the polling token on the server, and uses the same polling service and lock.
 
+## Account database foundation
+
+The repository includes a dedicated MariaDB/MySQL account schema, role and status rules, a PDO repository, an idempotent CLI migration, and a one-time Owner bootstrap command. This foundation does not yet replace the existing management login or link application sessions to accounts.
+
+Database credentials belong in untracked `config.local.php` or the PHP process environment. After provisioning an empty dedicated database, run `php scripts/migrate_accounts.php`, then run `php scripts/bootstrap_owner.php` once. Both commands are CLI-only and report failures without printing credentials.
+
 See [deployment instructions](docs/DEPLOYMENT.md) for private configuration, validation, migration, and safe rollout steps.

@@ -17,6 +17,12 @@ return [
     // Management login. Environment variables override these values.
     'management_username' => 'REPLACE_WITH_MANAGEMENT_USERNAME',
     'management_password_hash' => 'REPLACE_WITH_PASSWORD_HASH_OUTPUT',
+    // Dedicated MariaDB/MySQL account database. Keep the real password private.
+    'database_host' => 'REPLACE_WITH_DATABASE_HOST',
+    'database_port' => 3306,
+    'database_name' => 'REPLACE_WITH_DATABASE_NAME',
+    'database_username' => 'REPLACE_WITH_DATABASE_USERNAME',
+    'database_password' => 'REPLACE_WITH_DATABASE_PASSWORD',
 
     // Global Personal-webhook selection. A per-user override can replace this.
     'global_is_testing' => true,

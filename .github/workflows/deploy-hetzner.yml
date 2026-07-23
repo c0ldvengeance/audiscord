@@ -46,6 +46,10 @@ jobs:
           find . -type f -name '*.php' -not -path './vendor/*' -print0 |
             xargs -0 -r -n1 php -l
 
+      - name: Test account foundation without services
+        shell: bash
+        run: php tests/account_foundation_test.php
+
       - name: Build safe deployment package
         shell: bash
         run: |
@@ -54,7 +58,7 @@ jobs:
           mkdir deployment
           git archive --format=tar HEAD | tar -xf - -C deployment
 
-          rm -rf             deployment/.github             deployment/docs             deployment/tests             deployment/scripts             deployment/runtime             deployment/state             deployment/images
+          rm -rf             deployment/.github             deployment/docs             deployment/tests             deployment/runtime             deployment/state             deployment/images
 
           rm -f             deployment/.gitignore             deployment/README.md             deployment/config.local.php             deployment/config.local.php.example             deployment/environment.local             deployment/environment.example             deployment/users.json             deployment/users.local.json             deployment/users.local.json.example
 
@@ -73,6 +77,10 @@ jobs:
           test -f deployment/config.php
           test -f deployment/abs-poster.php
           test -f deployment/audiscord.php
+          test -f deployment/app/database.php
+          test -f deployment/app/account_schema.php
+          test -f deployment/scripts/migrate_accounts.php
+          test -f deployment/scripts/bootstrap_owner.php
 
       - name: Install SFTP client
         shell: bash

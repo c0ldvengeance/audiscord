@@ -22,7 +22,23 @@ The seven application settings may instead be provided as `ABS_POSTER_WEB_BASE_U
 
 `polling_token` has no environment-variable override. Keep it only in private `config.local.php`.
 
-## 2. Migrate each user
+## 2. Provision the account database
+
+Provision an empty, dedicated MariaDB/MySQL database using `utf8mb4`. Do not reuse the Audiobookshelf database or credentials. The configured account must be limited to this database; it needs schema-creation privileges while migrations run and normal `SELECT`, `INSERT`, `UPDATE`, and `DELETE` privileges for application use. Remove schema-changing privileges between migrations if the hosting platform makes that practical.
+
+Set these private `config.local.php` values:
+
+- `database_host`: a hostname, IPv4 address, or bracketed IPv6 address. DSN delimiters and socket paths are deliberately rejected.
+- `database_port`: an integer from 1 through 65535.
+- `database_name`: the dedicated database name.
+- `database_username`: the dedicated database account.
+- `database_password`: the database password.
+
+The corresponding environment variables are `ABS_POSTER_DB_HOST`, `ABS_POSTER_DB_PORT`, `ABS_POSTER_DB_NAME`, `ABS_POSTER_DB_USERNAME`, and `ABS_POSTER_DB_PASSWORD`. Environment variables take priority. Examples and placeholder values are rejected.
+
+The account schema is a foundation for later authentication work. It does not yet replace the current management login or change polling, Audiobookshelf access, user configuration, or notification routing.
+
+## 3. Migrate each user
 
 Copy `users.local.json.example` to the untracked `users.local.json`. For every live Audiobookshelf user, copy:
 
@@ -41,7 +57,7 @@ Replace credential-bearing values rather than copying exposed ones:
 
 Keep the existing state JSON files in place. Do not reset or rename them during this migration unless a separate, verified state migration is performed.
 
-## 3. Configure management authentication
+## 4. Configure management authentication
 
 Choose a new unique management password. Do not reuse the former hardcoded password or any application credential. Generate its hash locally:
 
@@ -52,7 +68,7 @@ php -r "echo password_hash(readline('Management password: '), PASSWORD_DEFAULT),
 For Hetzner managed hosting, place the resulting hash in private `config.local.php` as `management_password_hash`. Set `management_username` in the same file; leaving it blank defaults to `admin`.
 
 Alternatively, set `ABS_POSTER_ADMIN_PASSWORD_HASH` and optionally `ABS_POSTER_ADMIN_USERNAME` in the PHP/web-server process environment. Environment variables take priority over `config.local.php`. ABS Poster does not automatically load `.env` or `environment.example`.
-## 4. Generate the rating secret
+## 5. Generate the rating secret
 
 Generate 32 random bytes as 64 hexadecimal characters:
 
@@ -62,7 +78,7 @@ php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
 
 Store it only as `rating_signing_secret` in `config.local.php` or as `ABS_POSTER_RATING_SECRET`. Do not reuse the Audiobookshelf token, a webhook token, or the management password. Replacing this secret invalidates every outstanding rating link, so deploy it before generating new pending ratings.
 
-## 5. Protect scheduled web polling
+## 6. Protect scheduled web polling
 
 Web requests to `abs-poster.php` require the private `polling_token` as a query parameter:
 
@@ -80,7 +96,7 @@ For a safe upgrade, keep the current scheduled URL unchanged while deploying thi
 
 After management authentication, **Run Manual Check** starts the same polling service directly on the server. The control uses POST, CSRF validation, a confirmation prompt, and a post/redirect/get response. It reads only the private server-side polling token; the token is never placed in page markup, JavaScript, form data, browser URLs, redirects, logs, or browser error details. Manual and scheduled checks share the same polling lock, so an overlapping request reports that a check is already running.
 
-## 6. Rotate previously exposed credentials
+## 7. Rotate previously exposed credentials
 
 The following values must be rotated because earlier commits contained them or files containing them:
 
@@ -92,7 +108,7 @@ The following values must be rotated because earlier commits contained them or f
 
 The newly generated rating secret does not need rotation unless it was exposed. Repository history still contains earlier credentials until it is cleaned; rotation is required even if the current tracked files are sanitized.
 
-## 7. Permissions and web access
+## 8. Permissions and web access
 
 The PHP process needs:
 
@@ -106,7 +122,15 @@ On Unix-like hosts, use the web/PHP service group and restrictive permissions su
 
 These paths must remain untracked and inaccessible over HTTP: `config.local.php`, `users.local.json`, their backups, state JSON, `runtime/`, rating holdings/tokens, delivery ledgers, locks, temporary files, and logs. Apache uses the repository `.htaccess`; Nginx, Caddy, containers, and other servers require equivalent deny rules. The `images/` directory is intentionally public because Discord fetches cover images.
 
-## 8. Validate before any live test
+The `app/` and `scripts/` directories are also denied over HTTP. The deployment retains the CLI scripts so migrations and first-Owner bootstrap can run on the host.
+
+## 9. Validate and initialize accounts
+
+In a source checkout, run the service-free account foundation test before packaging:
+
+```sh
+php tests/account_foundation_test.php
+```
 
 From the deployment directory, using the same environment and preferably the same service account as PHP:
 
@@ -125,5 +149,14 @@ for path in config.local.php users.local.json state/example.json runtime/example
 git status --short --ignored
 ```
 The configuration check must finish with `Configuration check passed` and must not display secret values. Confirm that `config.local.php`, `users.local.json`, state JSON, logs, backups, locks, and `runtime/` do not appear as tracked or untracked candidates in `git status`.
+
+After configuration validation, run the database commands explicitly from a trusted CLI on the deployment host:
+
+```sh
+php scripts/migrate_accounts.php
+php scripts/bootstrap_owner.php
+```
+
+The migration uses a database advisory lock and records applied versions, so rerunning it is safe. Owner bootstrap is intentionally one-time and refuses to create a second Owner. On Unix-like interactive terminals, the password is read without echo. On Windows or hosting consoles without hidden input, set `ABS_POSTER_OWNER_PASSWORD` only for the bootstrap process and clear it immediately afterward; the command warns about environment-variable visibility. Never put the Owner password in shell history, tracked files, or application configuration.
 
 Before enabling Community delivery, verify with an HTTP client that direct requests for private JSON/config/log files are denied. Begin with both global testing flags enabled, perform controlled Personal-only tests, then explicitly approve Community testing.

@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $project_root = dirname(__DIR__);
+require_once $project_root . '/app/database.php';
 $errors = [];
 $warnings = [];
 
@@ -105,6 +106,10 @@ if (file_exists($local_config_file)) {
     }
 } else {
     check_warning('config.local.php is absent; environment variables must provide every global setting.');
+}
+
+foreach (account_database_config_errors(account_database_raw_config_from_local($local_config)) as $database_error) {
+    check_error($database_error);
 }
 
 $web_base_url = (string)config_value('ABS_POSTER_WEB_BASE_URL', $local_config, 'web_base_url');
