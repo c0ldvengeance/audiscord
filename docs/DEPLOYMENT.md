@@ -64,19 +64,21 @@ Store it only as `rating_signing_secret` in `config.local.php` or as `ABS_POSTER
 
 ## 5. Protect scheduled web polling
 
-Web requests to `audiscord.php` require the private `polling_token` as a query parameter:
+Web requests to `abs-poster.php` require the private `polling_token` as a query parameter:
 
 ```text
-https://abs-poster.example.invalid/audiscord.php?token=REPLACE_WITH_POLLING_TOKEN_AT_LEAST_32_CHARACTERS
+https://YOUR_ABS_POSTER_HOST/abs-poster.php?token=YOUR_REAL_POLLING_TOKEN
 ```
 
-Missing, incorrect, short, or unconfigured tokens receive HTTP 403 before Audiobookshelf, cover, state, or notification work begins. Direct CLI execution with `php audiscord.php` remains available without a query token.
+Missing, incorrect, short, or unconfigured tokens receive HTTP 403 before Audiobookshelf, cover, state, or notification work begins. Direct CLI execution with `php abs-poster.php` remains available without a query token.
+
+The legacy `audiscord.php` URL remains temporarily supported for migration. It validates the same token before internally loading `abs-poster.php`, does not redirect, and uses the same polling service and lock. Existing Hetzner schedules can continue calling the legacy URL until they are updated manually. After deploying this version, verify the new protected URL, update the scheduled URL to `abs-poster.php`, verify the next scheduled run, and only remove the compatibility endpoint in a later release.
 
 Treat the complete scheduled URL as a secret. Restrict access to scheduler configuration and configure HTTP access logging not to retain query strings where the hosting platform permits it. Do not reuse any other application credential as the polling token.
 
-For a safe upgrade, first add the real token to private `config.local.php`, then update the Hetzner scheduled URL to include the same token, and only then merge/deploy the protected code. The currently deployed unprotected endpoint will ignore the extra query parameter during this transition.
+For a safe upgrade, keep the current scheduled URL unchanged while deploying this compatibility release. Add no token to tracked files or browser-facing management controls.
 
-After management authentication, **Run Manual Check** starts the same polling service directly on the server. The control uses POST, CSRF validation, a confirmation prompt, and a post/redirect/get response. It reads only the private server-side polling_token; the token is never placed in page markup, JavaScript, form data, browser URLs, redirects, logs, or browser error details. Manual and scheduled checks share the same polling lock, so an overlapping request reports that a check is already running.
+After management authentication, **Run Manual Check** starts the same polling service directly on the server. The control uses POST, CSRF validation, a confirmation prompt, and a post/redirect/get response. It reads only the private server-side polling token; the token is never placed in page markup, JavaScript, form data, browser URLs, redirects, logs, or browser error details. Manual and scheduled checks share the same polling lock, so an overlapping request reports that a check is already running.
 
 ## 6. Rotate previously exposed credentials
 
@@ -112,6 +114,7 @@ From the deployment directory, using the same environment and preferably the sam
 php scripts/check_config.php
 php -l config.php
 php -l notify_helper.php
+php -l abs-poster.php
 php -l audiscord.php
 php -l rating_receiver.php
 php -l book_rater.php

@@ -62,16 +62,24 @@ try {
     manual_polling_test_assert(strpos($management_source, 'polling_token') === false, 'polling token is not referenced by browser page code');
     manual_polling_test_assert(strpos($management_source, "header('Location: manage_users.php');") !== false, 'manual action uses a clean redirect');
 
-    $audiscord_source = file_get_contents(dirname(__DIR__) . '/audiscord.php');
-    manual_polling_test_assert(is_string($audiscord_source), 'polling source is readable');
-    manual_polling_test_assert(strpos($audiscord_source, 'function run_audiscord_poll()') !== false, 'polling logic is exposed as an internal service');
-    $authorization_position = strpos($audiscord_source, "require_polling_request_authorization();");
-    $configuration_position = strpos($audiscord_source, "require_once __DIR__ . '/config.php';");
+    $abs_poster_source = file_get_contents(dirname(__DIR__) . '/abs-poster.php');
+    manual_polling_test_assert(is_string($abs_poster_source), 'polling source is readable');
+    manual_polling_test_assert(strpos($abs_poster_source, 'function run_abs_poster_poll()') !== false, 'polling logic is exposed as an internal service');
+    $authorization_position = strpos($abs_poster_source, "require_polling_request_authorization();");
+    $configuration_position = strpos($abs_poster_source, "require_once __DIR__ . '/config.php';");
     manual_polling_test_assert($authorization_position !== false && $configuration_position !== false && $authorization_position < $configuration_position, 'direct web authorization remains before application configuration');
-    manual_polling_test_assert(strpos($audiscord_source, "acquire_file_lock(__DIR__ . '/runtime/audiscord-poll', true)") !== false, 'manual and scheduled polling use the existing lock');
+    manual_polling_test_assert(strpos($abs_poster_source, "acquire_file_lock(__DIR__ . '/runtime/audiscord-poll', true)") !== false, 'manual and scheduled polling use the existing lock');
+    $legacy_source = file_get_contents(dirname(__DIR__) . '/audiscord.php');
+    manual_polling_test_assert(is_string($legacy_source), 'legacy compatibility endpoint is readable');
+    $legacy_authorization_position = strpos($legacy_source, 'require_polling_request_authorization();');
+    $legacy_bootstrap_position = strpos($legacy_source, "require_once __DIR__ . '/abs-poster.php';");
+    manual_polling_test_assert($legacy_authorization_position !== false && $legacy_bootstrap_position !== false && $legacy_authorization_position < $legacy_bootstrap_position, 'legacy endpoint authorizes before loading the polling engine');
+    manual_polling_test_assert(strpos($legacy_source, "define('ABS_POSTER_LEGACY_ENTRYPOINT', true);") !== false, 'legacy endpoint invokes the new endpoint internally');
+    manual_polling_test_assert(strpos($legacy_source, 'Location:') === false, 'legacy endpoint does not redirect');
 
     $helper_source = file_get_contents(dirname(__DIR__) . '/manual_polling_helper.php');
     manual_polling_test_assert(is_string($helper_source), 'manual helper source is readable');
+    manual_polling_test_assert(strpos($helper_source, "require_once __DIR__ . '/abs-poster.php';") !== false && strpos($helper_source, "\$runner = 'run_abs_poster_poll';") !== false, 'manual helper invokes the shared ABS Poster polling service');
     manual_polling_test_assert(strpos($helper_source, 'global $web_base_url, $abs_url, $api_key, $rating_signing_secret;') !== false && strpos($helper_source, 'global $global_is_testing, $community_config, $users_file, $users_config;') !== false, 'internal include preserves global configuration scope');
     manual_polling_test_assert(strpos($helper_source, 'curl_') === false, 'manual helper makes no external HTTP request');
     manual_polling_test_assert(strpos($helper_source, 'shell_exec') === false && strpos($helper_source, 'exec(') === false, 'manual helper invokes no shell command');

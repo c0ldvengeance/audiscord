@@ -12,8 +12,8 @@ function perform_manual_polling_check($config_file, $runner = null)
         if ($runner === null) {
             global $web_base_url, $abs_url, $api_key, $rating_signing_secret;
             global $global_is_testing, $community_config, $users_file, $users_config;
-            require_once __DIR__ . '/audiscord.php';
-            $runner = 'run_audiscord_poll';
+            require_once __DIR__ . '/abs-poster.php';
+            $runner = 'run_abs_poster_poll';
         }
         if (!is_callable($runner)) {
             return ['status' => 'failure'];
