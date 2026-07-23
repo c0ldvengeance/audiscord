@@ -1,5 +1,15 @@
 # Codex Handoff
 
+## 2026-07-23 - Rename application to ABS Poster
+
+- **Summary:** Renamed the product and shared polling service to ABS Poster, added the protected `abs-poster.php` endpoint, and converted `audiscord.php` into a temporary in-process compatibility wrapper so the existing scheduler keeps working until manual migration.
+- **Decisions:** `run_abs_poster_poll()` is the single polling service. Both endpoints authorize before configuration bootstrap and preserve CLI bypass. The compatibility wrapper does not redirect, forward the token, duplicate polling logic, or make an HTTP self-call. The legacy `runtime/audiscord-poll` lock name is temporarily retained so old and new entrypoints serialize across rollout.
+- **Files changed:** `.github/workflows/deploy-hetzner.yml`, new `README.md`, new `abs-poster.php`, compatibility `audiscord.php`, `manual_polling_helper.php`, `tests/manual_polling_test.php`, `docs/DEPLOYMENT.md`, and this handoff.
+- **Validation:** Static checks passed for authorization-before-bootstrap on both endpoints, wrapper minimality/no redirect, shared service/manual integration, shared lock, deployment packaging, exact scheduled URL documentation, obsolete identifier removal, `git diff --check`, and secret/token exposure. The complete tracked search leaves only compatibility paths, the retained lock name/test, and historical handoff records. PHP was unavailable after one bounded lookup, so lint and executable polling tests/config validation could not run locally. No polling, Audiobookshelf access, private configuration access, cover download, runtime mutation, notification, deployment, merge, or scheduler change occurred.
+- **Branch/commit:** `rename-abs-poster`; implementation commit `3e0e183` (`refactor: rename application to ABS Poster`).
+- **Known issues:** Run PHP lint, `tests/polling_auth_test.php`, `tests/manual_polling_test.php`, and `scripts/check_config.php` before merging. After deployment, manually migrate Hetzner to the new URL and verify it before removing the compatibility endpoint or renaming the legacy lock in a later release. The malformed `refs/heads/desktop.ini` warning remains untouched.
+- **Recommended next step:** Complete the unavailable PHP checks, merge through Fork, allow the master deployment to finish, verify the new protected endpoint safely, then update the Hetzner scheduled URL from `audiscord.php` to `abs-poster.php` without changing the token.
+
 ## 2026-07-23 - Secure manual polling control
 
 - **Summary:** Added an authenticated **Run Manual Check** POST control to `manage_users.php` that invokes the existing polling engine as an internal service, without shell execution, external HTTP self-calls, scheduler changes, or browser-visible polling credentials.
