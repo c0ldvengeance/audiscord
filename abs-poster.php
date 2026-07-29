@@ -17,12 +17,27 @@ if ($abs_poster_is_direct_entrypoint) {
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/notify_helper.php';
 require_once __DIR__ . '/rating_helper.php';
+require_once __DIR__ . '/pushcut_helper.php';
 
 function send_push_request($url, $body, $headers)
 {
     $last_status = 0;
     $last_error = '';
+    $last_response_body = '';
+    $attempts = 0;
+
+    if (!is_string($body)) {
+        return [
+            'success' => false,
+            'status' => 0,
+            'error' => 'Request body was not encoded.',
+            'attempts' => 0,
+            'response_body' => '',
+        ];
+    }
+
     for ($attempt = 1; $attempt <= 3; $attempt++) {
+        $attempts = $attempt;
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
@@ -32,7 +47,10 @@ function send_push_request($url, $body, $headers)
         curl_setopt($ch, CURLOPT_TIMEOUT, 15);
         $response = curl_exec($ch);
         $last_status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $last_error = curl_error($ch);
+        $last_error = pushcut_sanitize_diagnostic(curl_error($ch));
+        $last_response_body = pushcut_sanitize_diagnostic(
+            is_string($response) ? $response : ''
+        );
         curl_close($ch);
         if ($response !== false && $last_status >= 200 && $last_status < 300) {
             return ['success' => true, 'status' => $last_status, 'attempts' => $attempt];
@@ -43,7 +61,13 @@ function send_push_request($url, $body, $headers)
         }
         break;
     }
-    return ['success' => false, 'status' => $last_status, 'error' => $last_error, 'attempts' => $attempt];
+    return [
+        'success' => false,
+        'status' => $last_status,
+        'error' => $last_error,
+        'attempts' => $attempts,
+        'response_body' => $last_response_body,
+    ];
 }
 
 function run_abs_poster_poll()
@@ -231,22 +255,23 @@ foreach ($users_config as $username => $u_config) {
                 }
 
                 if ($u_config['push_app'] === 'pushcut') {
-                    $actions = [];
-                    for ($i = 1; $i <= 11; $i++) {
-                        $label = $i . " Star" . ($i > 1 ? "s" : "") . "\n" . (($i == 11) ? str_repeat("⭐️", 10) . "🏆" : str_repeat("⭐️", $i));
-                        $actions[] = [
-                            "name" => $label,
-                            "type" => "url",
-                            "url" => build_rating_url($web_base_url, 'rating_receiver.php', $username, $book_id, $holding['token'], $i),
-                            "urlBackgroundOptions" => ["httpMethod" => "GET"]
-                        ];
+                    try {
+                        $payload = build_pushcut_rating_payload(
+                            $web_base_url,
+                            $username,
+                            $book_id,
+                            $holding['token'],
+                            $title
+                        );
+                    } catch (Throwable $error) {
+                        @unlink($holding['path']);
+                        append_private_log(
+                            'application.log',
+                            'RATING PUSH PAYLOAD FAILED',
+                            ['user' => $username, 'book_id' => $book_id]
+                        );
+                        continue;
                     }
-                    $payload = json_encode([
-                        "title" => "Book Finished!",
-                        "text" => "Tap a rating for: " . $title,
-                        "image" => $web_base_url . "/images/cover_" . $book_id . ".jpg",
-                        "actions" => $actions
-                    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
                     $push_result = send_push_request(
                         $u_config['push_webhook_url'],
                         $payload,
@@ -263,7 +288,14 @@ foreach ($users_config as $username => $u_config) {
 
                 if (!$push_result['success']) {
                     @unlink($holding['path']);
-                    append_private_log('application.log', 'RATING PUSH FAILED', ['user' => $username, 'book_id' => $book_id, 'status' => $push_result['status']]);
+                    append_private_log('application.log', 'RATING PUSH FAILED', [
+                        'user' => $username,
+                        'book_id' => $book_id,
+                        'status' => (int)($push_result['status'] ?? 0),
+                        'curl_error' => (string)($push_result['error'] ?? ''),
+                        'attempts' => (int)($push_result['attempts'] ?? 0),
+                        'response_body' => (string)($push_result['response_body'] ?? ''),
+                    ]);
                     continue;
                 }
                 $next_status = 'waiting_for_rating';
