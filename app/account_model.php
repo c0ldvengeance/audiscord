@@ -65,6 +65,20 @@ function account_verify_password($password, $password_hash)
         && password_verify($password, $password_hash);
 }
 
+function account_dummy_password_hash()
+{
+    return '$2y$10$HYVd06SMXvcBhqpipIcaLOe03eVCB84NhakUL49czX6xYbwkMCtDe';
+}
+
+function account_public_record($account)
+{
+    if (!is_array($account)) {
+        return null;
+    }
+    unset($account['password_hash'], $account['owner_singleton']);
+    return $account;
+}
+
 function account_status_can_authenticate($status)
 {
     return $status === 'active';

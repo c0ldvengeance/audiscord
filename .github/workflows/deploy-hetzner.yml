@@ -50,6 +50,30 @@ jobs:
         shell: bash
         run: php tests/account_foundation_test.php
 
+      - name: Test account foundation with disposable MariaDB
+        if: ${{ vars.ABS_POSTER_MARIADB_TESTS_ENABLED == 'true' }}
+        shell: bash
+        env:
+          ABS_POSTER_TEST_DB_ENABLED: '1'
+          ABS_POSTER_TEST_DB_DISPOSABLE: 'YES'
+          ABS_POSTER_TEST_DB_HOST: ${{ secrets.ABS_POSTER_TEST_DB_HOST }}
+          ABS_POSTER_TEST_DB_PORT: ${{ secrets.ABS_POSTER_TEST_DB_PORT }}
+          ABS_POSTER_TEST_DB_NAME: ${{ secrets.ABS_POSTER_TEST_DB_NAME }}
+          ABS_POSTER_TEST_DB_USERNAME: ${{ secrets.ABS_POSTER_TEST_DB_USERNAME }}
+          ABS_POSTER_TEST_DB_PASSWORD: ${{ secrets.ABS_POSTER_TEST_DB_PASSWORD }}
+        run: php tests/account_database_integration_test.php --require-database
+
+      - name: Record MariaDB account tests as not executed
+        if: ${{ vars.ABS_POSTER_MARIADB_TESTS_ENABLED != 'true' }}
+        shell: bash
+        run: |
+          echo "::notice::SKIP: MariaDB account integration tests were not executed in this workflow."
+          {
+            echo "### MariaDB account integration tests"
+            echo ""
+            echo "SKIP: no explicitly enabled disposable MariaDB test database."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build safe deployment package
         shell: bash
         run: |

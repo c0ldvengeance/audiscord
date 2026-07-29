@@ -3,6 +3,7 @@
 require_once dirname(__DIR__) . '/app/database.php';
 require_once dirname(__DIR__) . '/app/account_model.php';
 require_once dirname(__DIR__) . '/app/account_schema.php';
+require_once dirname(__DIR__) . '/app/console.php';
 
 function account_foundation_assert($condition, $label)
 {
@@ -76,11 +77,18 @@ account_foundation_assert(
 );
 
 $migrations = account_schema_migrations();
-$migration_sql = implode("\n", array_merge(...array_values($migrations)));
+$migration_sql = implode("\n", array_merge(...array_values($migrations)))
+    . "\n" . account_single_owner_column_sql()
+    . "\n" . account_single_owner_index_sql();
 account_foundation_assert(strpos($migration_sql, 'CREATE TABLE IF NOT EXISTS accounts') !== false, 'accounts migration is idempotent');
 account_foundation_assert(strpos($migration_sql, 'uq_accounts_login_normalized') !== false, 'normalized login has a unique constraint');
 account_foundation_assert(strpos($migration_sql, 'uq_accounts_linked_abs_normalized') !== false, 'linked ABS username has a unique constraint');
 account_foundation_assert(strpos($migration_sql, 'account_role_guards') !== false, 'single-Owner guard table exists');
+account_foundation_assert(
+    strpos($migration_sql, 'GENERATED ALWAYS AS') !== false
+        && strpos($migration_sql, 'uq_accounts_single_owner') !== false,
+    'single-Owner generated-column unique constraint is declared'
+);
 account_foundation_assert(strpos($migration_sql, 'Audiobookshelf') === false, 'schema stores no Audiobookshelf password');
 
 $invalid_config = [
@@ -141,16 +149,38 @@ account_foundation_assert($pdo_options[PDO::ATTR_EMULATE_PREPARES] === false, 'e
 account_foundation_assert($pdo_options[PDO::ATTR_DEFAULT_FETCH_MODE] === PDO::FETCH_ASSOC, 'associative fetch mode is enabled');
 account_foundation_assert($pdo_options[PDO::ATTR_PERSISTENT] === false, 'persistent connections are disabled');
 
-$repository_source = file_get_contents(dirname(__DIR__) . '/app/account_repository.php');
-account_foundation_assert(strpos($repository_source, "getCode() === '23000'") !== false, 'duplicate database records are handled');
-account_foundation_assert(strpos($repository_source, 'Owner account already exists.') !== false, 'second Owner is rejected');
+$public_account = account_public_record([
+    'id' => 'test-id',
+    'password_hash' => $hash,
+    'owner_singleton' => null,
+]);
 account_foundation_assert(
-    strpos($repository_source, "account_status_can_authenticate(\$accounts[\$actor_id]['status'] ?? '')") !== false,
-    'inactive actors cannot mutate accounts'
+    !array_key_exists('password_hash', $public_account)
+        && !array_key_exists('owner_singleton', $public_account),
+    'public account records remove authentication and schema-only fields'
+);
+account_foundation_assert(
+    account_verify_password('not-the-dummy-password', account_dummy_password_hash()) === false,
+    'dummy password hash performs normal password verification'
 );
 
-$bootstrap_source = file_get_contents(dirname(__DIR__) . '/scripts/bootstrap_owner.php');
-account_foundation_assert(strpos($bootstrap_source, "PHP_SAPI !== 'cli'") !== false, 'web Owner bootstrap is refused');
-account_foundation_assert(strpos($bootstrap_source, 'password_hash') === false, 'bootstrap never prints or embeds a password hash');
+account_foundation_throws(function () {
+    console_require_cli('fpm-fcgi');
+}, 'web execution is refused by the shared CLI guard');
+console_require_cli('cli');
 
-echo "Account foundation tests passed without a database connection.\n";
+$test_owner_password = 'test-only-owner-password';
+putenv('ABS_POSTER_OWNER_PASSWORD=' . $test_owner_password);
+[$environment_password, $environment_confirmation] = console_read_owner_password_pair();
+account_foundation_assert(
+    hash_equals($test_owner_password, $environment_password)
+        && hash_equals($environment_password, $environment_confirmation),
+    'non-interactive Owner password is consumed once without a second read'
+);
+account_foundation_assert(
+    getenv('ABS_POSTER_OWNER_PASSWORD') === false,
+    'non-interactive Owner password is removed from the process environment after consumption'
+);
+unset($test_owner_password, $environment_password, $environment_confirmation);
+
+echo "Account foundation unit tests passed without a database connection.\n";

@@ -36,7 +36,11 @@ Set these private `config.local.php` values:
 
 The corresponding environment variables are `ABS_POSTER_DB_HOST`, `ABS_POSTER_DB_PORT`, `ABS_POSTER_DB_NAME`, `ABS_POSTER_DB_USERNAME`, and `ABS_POSTER_DB_PASSWORD`. Environment variables take priority. Examples and placeholder values are rejected.
 
-The account schema is a foundation for later authentication work. It does not yet replace the current management login or change polling, Audiobookshelf access, user configuration, or notification routing.
+Connections use `utf8mb4`, native prepared statements, exception mode, associative fetches, and a UTC MariaDB session timezone. Migration and Owner-bootstrap advisory locks include both the ABS Poster application identity and a hash of the configured database name, preventing unrelated databases on the same server from sharing a lock.
+
+The one-Owner invariant is enforced by a MariaDB 10.5-compatible stored generated column. It evaluates to `1` for an Owner and `NULL` for every other role; a unique index permits any number of `NULL` values but only one `1`. The existing Owner guard record and database-qualified advisory lock serialize bootstrap attempts, while the generated-column index also rejects a second Owner inserted or assigned directly through SQL.
+
+The account schema is a foundation for later authentication work. Safe registration or system creation always creates a pending User with no approval metadata. Creating another role or status requires credentials for an active actor who outranks the requested role; those credentials are verified inside the account-creation transaction, and activation records that actor as approver. Owner creation is unavailable through normal repository creation and remains exclusive to the bootstrap command. This foundation does not yet replace the current management login or change polling, Audiobookshelf access, user configuration, or notification routing.
 
 ## 3. Migrate each user
 
@@ -126,11 +130,16 @@ The `app/` and `scripts/` directories are also denied over HTTP. The deployment 
 
 ## 9. Validate and initialize accounts
 
-In a source checkout, run the service-free account foundation test before packaging:
+In a source checkout, run the service-free account foundation unit test and the integration harness before packaging:
 
 ```sh
 php tests/account_foundation_test.php
+php tests/account_database_integration_test.php
 ```
+
+The integration harness never reads `config.local.php` and never substitutes SQLite for MariaDB behaviour. Without a deliberately configured disposable MariaDB database it prints `SKIP` and exits successfully. To require execution, including in CI, add `--require-database`; missing or unsuitable test configuration then prints `FAIL` and returns a non-zero status. Supply `ABS_POSTER_TEST_DB_ENABLED=1`, `ABS_POSTER_TEST_DB_DISPOSABLE=YES`, and the isolated `ABS_POSTER_TEST_DB_HOST`, `ABS_POSTER_TEST_DB_PORT`, `ABS_POSTER_TEST_DB_NAME`, `ABS_POSTER_TEST_DB_USERNAME`, and `ABS_POSTER_TEST_DB_PASSWORD` values. The database name must contain a distinct `test` segment and the three account-foundation tables must not already exist.
+
+After creating any account-foundation table, the harness defers its final process exit until cleanup has run. Migration failures, assertion failures, and unexpected exceptions therefore still attempt to remove the three test tables. A cleanup failure is reported as `FAIL`, returns non-zero, and warns that disposable test tables may remain. The deployment workflow runs the database suite in required mode only when the `ABS_POSTER_MARIADB_TESTS_ENABLED` repository variable is `true` and its dedicated test-database secrets are configured. Otherwise, the real database-test step is skipped and a separately named status step records that MariaDB tests were not executed.
 
 From the deployment directory, using the same environment and preferably the same service account as PHP:
 
@@ -157,6 +166,10 @@ php scripts/migrate_accounts.php
 php scripts/bootstrap_owner.php
 ```
 
-The migration uses a database advisory lock and records applied versions, so rerunning it is safe. Owner bootstrap is intentionally one-time and refuses to create a second Owner. On Unix-like interactive terminals, the password is read without echo. On Windows or hosting consoles without hidden input, set `ABS_POSTER_OWNER_PASSWORD` only for the bootstrap process and clear it immediately afterward; the command warns about environment-variable visibility. Never put the Owner password in shell history, tracked files, or application configuration.
+The migration uses a database-qualified advisory lock and records applied versions. On a fresh schema it creates and verifies the generated `owner_singleton` column and its unique index. On an already migrated schema it re-inspects both definitions before accepting the recorded version. If DDL succeeded but recording the version was interrupted, a rerun recognizes exactly matching objects and records the migration without adding them again. An incompatible column or index stops with a recovery message and is never silently accepted or replaced.
+
+Before adding or restoring the unique index, the migration counts existing Owner rows. More than one Owner stops the migration without changing any account role. Manually identify the single legitimate Owner, preserve an audit record and backup, then explicitly disable, demote, or remove the unintended rows according to the approved recovery policy; rerun the migration only after a direct query confirms no more than one Owner. Do not automate that decision in the migration.
+
+Owner bootstrap is intentionally one-time and the schema itself refuses a second Owner through either direct SQL insert or update. On Unix-like interactive terminals, the password is entered twice without echo and both values must match. On Windows or hosting consoles without hidden input, set `ABS_POSTER_OWNER_PASSWORD` only for the bootstrap process and clear it immediately afterward; the command consumes that value once, uses it without a second environment read, and warns about environment-variable visibility. Never put the Owner password in shell history, tracked files, application configuration, output, or logs.
 
 Before enabling Community delivery, verify with an HTTP client that direct requests for private JSON/config/log files are denied. Begin with both global testing flags enabled, perform controlled Personal-only tests, then explicitly approve Community testing.

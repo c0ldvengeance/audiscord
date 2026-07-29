@@ -134,6 +134,27 @@ function account_database_pdo_options()
     ];
 }
 
+function account_database_identity(PDO $pdo)
+{
+    $row = $pdo->query('SELECT DATABASE() AS database_name')->fetch();
+    $database_name = is_array($row) ? ($row['database_name'] ?? null) : null;
+    if (!is_string($database_name) || $database_name === '') {
+        throw new RuntimeException('Account database identity is unavailable.');
+    }
+    return $database_name;
+}
+
+function account_database_advisory_lock_name(PDO $pdo, $purpose)
+{
+    $purpose = (string)$purpose;
+    if (preg_match('/^[a-z0-9_]{1,24}$/D', $purpose) !== 1) {
+        throw new InvalidArgumentException('Database lock purpose is invalid.');
+    }
+
+    $database_identity = account_database_identity($pdo);
+    return 'abs_poster:' . substr(hash('sha256', $database_identity), 0, 24) . ':' . $purpose;
+}
+
 function create_account_database_connection($config = null)
 {
     if (!extension_loaded('pdo_mysql')) {
@@ -153,6 +174,7 @@ function create_account_database_connection($config = null)
             (string)$config['password'],
             account_database_pdo_options()
         );
+        $pdo->exec("SET time_zone = '+00:00'");
     } catch (Throwable $error) {
         throw new RuntimeException('Account database connection failed.');
     } finally {

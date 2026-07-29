@@ -13,9 +13,9 @@ $password = null;
 $password_confirmation = null;
 
 try {
+    console_require_cli();
     $username = console_read_line('Owner login username: ');
-    $password = console_read_hidden_password('Owner password: ');
-    $password_confirmation = console_read_hidden_password('Confirm Owner password: ');
+    [$password, $password_confirmation] = console_read_owner_password_pair();
     if (!hash_equals($password, $password_confirmation)) {
         throw new RuntimeException('Owner passwords do not match.');
     }
